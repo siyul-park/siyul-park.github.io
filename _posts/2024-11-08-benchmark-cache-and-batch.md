@@ -5,9 +5,9 @@ categories: "pattern"
 tags: ["pattern", "ddd", "system"]
 ---
 
-앞선 두 글에서 읽기 성능을 높이는 방법을 하나씩 다뤘습니다. [다단계 캐시를 통해 읽기 성능 높이기](https://siyul-park.github.io/pattern/improving-read-performance-with-multi-level-caching/)에서는 Redis와 인메모리 로컬 캐시로 계층형 캐시를 만들고, 트랜잭션 안의 데이터 고립성을 지키면서 데이터 접근을 빠르게 하는 방법을 살펴봤습니다. [배치 처리를 통해 읽기 성능 높이기](https://siyul-park.github.io/pattern/improve-read-performance-with-batch/)에서는 연관된 쿼리를 배치로 묶어 불필요한 I/O를 줄이고 1+N 문제를 풀어 성능을 끌어올리는 방법을 설명했습니다.
+앞선 두 글에서 읽기 성능을 높이는 방법을 하나씩 소개했습니다. [다단계 캐시를 통해 읽기 성능 높이기](https://siyul-park.github.io/pattern/improving-read-performance-with-multi-level-caching/)에서는 Redis와 인메모리 로컬 캐시로 계층형 캐시를 만들고, 트랜잭션 안의 데이터 격리성을 지키면서 데이터에 빠르게 접근하는 방법을 다뤘습니다. [배치 처리를 통해 읽기 성능 높이기](https://siyul-park.github.io/pattern/improve-read-performance-with-batch/)에서는 연관된 쿼리를 배치로 묶어 불필요한 I/O를 줄이고 N+1 문제를 해결해 성능을 높이는 방법을 설명했습니다.
 
-그렇다면 실제로는 얼마나 빨라질까요? 이번 글에서는 두 방법을 Spring Boot 2, R2DBC, MongoDB Reactive 환경에서 구현하고, 성능이 실제로 얼마나 좋아졌는지 측정한 결과를 공유합니다.
+그렇다면 실제로는 얼마나 빨라질까요? 이번 글에서는 두 방법을 Spring Boot 2, R2DBC, MongoDB Reactive 환경에서 구현하고, 성능을 측정한 결과를 공유합니다.
 
 전체 코드는 [spring-webflux-multi-module-boilerplate](https://github.com/siyul-park/spring-webflux-multi-module-boilerplate)에서 볼 수 있습니다.
 
@@ -15,7 +15,7 @@ tags: ["pattern", "ddd", "system"]
 
 ## 계층형 캐시를 통한 읽기 성능 개선
 
-먼저 `Repository` 인터페이스를 정의합니다. 여러 데이터 소스를 같은 인터페이스로 간편하게 다루고, Kotlin Coroutine 환경에서 효율적으로 쓰기 위해서입니다. 이 인터페이스는 기본적인 CRUD 기능을 제공하고, 데이터베이스와의 CRUD 연산을 비동기로 처리합니다.
+먼저 `Repository` 인터페이스를 정의합니다. 여러 데이터 소스를 같은 인터페이스로 간편하게 다루고, Kotlin Coroutine 환경에서 효율적으로 쓰기 위해서입니다. 이 인터페이스에는 데이터베이스의 기본적인 CRUD 연산을 비동기로 처리하는 메서드가 있습니다.
 
 ```kotlin
 interface Repository<T : Any, ID : Any> {
@@ -30,7 +30,7 @@ interface Repository<T : Any, ID : Any> {
 }
 ```
 
-복잡한 조건으로 데이터를 조회하거나 여러 데이터를 한 번에 업데이트하려면 기능이 더 필요합니다. 그래서 `QueryableRepository` 인터페이스로 확장해, 데이터를 더 유연하게 다룰 수 있게 합니다.
+복잡한 조건으로 데이터를 조회하거나 여러 데이터를 한 번에 업데이트하려면 기능이 더 필요합니다. 그래서 `Repository`를 확장해 `QueryableRepository` 인터페이스를 만듭니다.
 
 ```kotlin
 sealed class Criteria {
@@ -46,7 +46,7 @@ interface QueryableRepository<T : Any, ID : Any> : Repository<T, ID> {
 }
 ```
 
-이 `QueryableRepository`를 R2DBC와 MongoDB에 각각 구현해, 데이터 소스마다 맞는 방식으로 비동기 조회와 저장을 처리합니다.
+이 `QueryableRepository`를 R2DBC용과 MongoDB용으로 각각 구현해, 데이터 소스에 맞는 방식으로 비동기 조회와 저장을 처리합니다.
 
 ```kotlin
 class R2DBCQueryableRepository<T : Any, ID : Any> : QueryableRepository<T, ID> {
@@ -58,7 +58,7 @@ class MongoDBQueryableRepository<T : Any, ID : Any> : QueryableRepository<T, ID>
 }
 ```
 
-계층형 캐시를 제대로 구성하려면 키-값 기반 멀티 인덱스를 지원하는 캐시 저장소가 필요합니다. 그 인터페이스를 정의합니다.
+계층형 캐시를 제대로 구성하려면 키-값 기반 멀티 인덱스를 지원하는 캐시 저장소가 필요합니다. 이 저장소의 인터페이스를 다음과 같이 정의합니다.
 
 ```kotlin
 interface Storage<ID : Any, T : Any> {
@@ -88,7 +88,7 @@ interface Storage<ID : Any, T : Any> {
 }
 ```
 
-이 인터페이스는 Redis와 로컬 인메모리로 구현합니다.
+이 인터페이스를 로컬 인메모리와 Redis로 각각 구현합니다.
 
 ```kotlin
 class InMemoryStorage<ID : Any, T : Any> : Storage<ID, T> {
@@ -224,7 +224,7 @@ class SimpleCachedRepository<T : Any, ID : Any>(/* ... */) : Repository<T, ID> {
 }
 ```
 
-더 복잡한 조회를 할 때는 조건 중에 키-값으로 인덱싱된 것이 있는지 확인하고, 있으면 그 값으로 캐시에서 먼저 객체를 찾습니다.
+더 복잡한 조건으로 조회할 때는 조건 중에 키-값으로 인덱싱된 것이 있는지 확인하고, 있으면 그 값으로 캐시에서 먼저 객체를 찾습니다.
 
 ```kotlin
 class CachedQueryableRepository<T : Any, ID : Any>(/* ... */) : Repository<T, ID> {
@@ -286,9 +286,9 @@ class CachedQueryableRepository<T : Any, ID : Any>(/* ... */) : Repository<T, ID
 
 ## 배치 처리
 
-같은 트랜잭션 안에서 관련된 여러 쿼리를 효율적으로 처리하려면, 실행할 쿼리를 먼저 모아 두어야 합니다. 이렇게 모은 쿼리들을 관리하는 객체를 **컨텍스트**라고 부릅니다.
+같은 트랜잭션 안에서 관련된 여러 쿼리를 효율적으로 처리하려면, 실행할 쿼리를 먼저 모아 두어야 합니다. 이렇게 모은 쿼리를 관리하는 객체를 **컨텍스트**라고 부릅니다.
 
-레포지토리마다 독립된 컨텍스트를 가지고, 같은 레포지토리에서 실행되는 쿼리는 같은 컨텍스트로 묶입니다.
+컨텍스트는 레포지토리마다 따로 두고, 같은 레포지토리에서 실행하는 쿼리는 같은 컨텍스트로 묶습니다.
 
 ```kotlin
 class FetchContext {
@@ -347,7 +347,7 @@ class QueryFetcher<T : Any>(
 }
 ```
 
-`QueryAggregator`는 모인 쿼리를 하나로 묶어 배치로 처리하고, 그 결과를 저장해 둡니다. 그런 다음 결과를 각 쿼리에 맞게 나눠 주어 일관성을 유지합니다.
+`QueryAggregator`는 모인 쿼리를 하나로 묶어 배치로 처리하고, 그 결과를 저장해 둡니다. 저장한 결과는 각 쿼리에 맞게 나눠 주어 일관성을 유지합니다.
 
 ```kotlin
 class QueryAggregator<T : Any>(/* ... */) {
@@ -468,9 +468,9 @@ class QueryAggregator<T : Any>(/* ... */) {
 
 가상 사용자 200명이 동시에 시스템을 쓰는 상황을 가정했습니다. 측정 환경은 2019년형 MacBook Pro 16인치(i9, 16GB)이고, 모든 의존성 패키지를 한 머신에서 함께 실행했습니다.
 
-테스트는 정해진 시간 안에 차례로 진행했습니다. 그래서 스로틀링이 생겼을 수 있고, 일부 결과에는 노이즈가 섞였을 가능성이 있습니다.
+테스트는 정해진 시간 안에 차례로 진행했습니다. 그래서 스로틀링이 생겼을 수 있고, 일부 결과에는 노이즈가 섞였을 수 있습니다.
 
-결과부터 말하면, 배치 처리만 적용했을 때 236이던 `GET /clients/{client_id}`의 TPS가 계층형 캐시까지 더하자 1,968로 734% 올랐습니다. 계층형 캐시만 적용했을 때 96이던 `GET /users`의 TPS는 배치 처리까지 더하자 125로 약 30% 좋아졌습니다.
+결과부터 말하면, 배치 처리만 적용했을 때 236이던 `GET /clients/{client_id}`의 TPS가 계층형 캐시까지 적용하자 1,968로 734% 올랐습니다. 계층형 캐시만 적용했을 때 96이던 `GET /users`의 TPS는 배치 처리까지 적용하자 125로 약 30% 올랐습니다.
 
 ### 디폴트
 
