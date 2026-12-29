@@ -29,7 +29,7 @@ Access-Control-Allow-Methods: GET
 Access-Control-Allow-Headers: Content-type
 ```
 
-그런데 어떤 요청은 Preflight 없이도 다른 출처에 바로 보낼 수 있습니다. 이런 요청을 단순 요청(Simple Request)이라고 합니다. 단순 요청이 되려면 `GET`, `HEAD`, `POST` 메소드만 써야 하고, 유저 에이전트가 자동으로 붙이는 헤더 말고는 `Accept`, `Accept-Language`, `Content-Language`, `Content-Type`과 범위를 하나만 지정한 `Range` 헤더만 쓸 수 있습니다. `Content-Type`의 값도 `application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain` 중 하나여야 합니다. 다만 단순 요청이라도 스크립트가 응답을 읽으려면 서버가 `Access-Control-Allow-Origin` 헤더로 출처를 허용해야 합니다.
+그런데 어떤 요청은 Preflight 없이도 다른 출처에 바로 보낼 수 있습니다. 이런 요청을 단순 요청(Simple Request)이라고 합니다. 단순 요청이 되려면 `GET`, `HEAD`, `POST` 메소드만 써야 하고, 유저 에이전트가 자동으로 붙이는 헤더 말고는 `Accept`, `Accept-Language`, `Content-Language`, `Content-Type` 헤더와, 시작 위치가 있는 범위를 하나만 지정한 `Range` 헤더만 쓸 수 있습니다. `Content-Type`의 값도 `application/x-www-form-urlencoded`, `multipart/form-data`, `text/plain` 중 하나여야 합니다. 다만 단순 요청이라도 스크립트가 응답을 읽으려면 서버가 `Access-Control-Allow-Origin` 헤더로 출처를 허용해야 합니다.
 
 다른 출처와 리소스를 공유해야 하는데 요청이 어디서 올지 미리 알 수 없고 Preflight도 거치지 않게 하고 싶다면, 단순 요청을 쓰도록 API를 설계할 수 있습니다. 다만 단순 요청은 다른 사이트에서도 바로 보낼 수 있으므로, 쿠키로 인증하면서 상태를 바꾸는 API라면 CSRF를 함께 막아야 합니다.
 

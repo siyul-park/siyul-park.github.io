@@ -115,7 +115,7 @@ CA는 서버 인증서를 발급할 때 디지털 서명을 붙여 인증서의 
 
 ### ServerKeyExchange
 
-서버가 익명 Diffie-Hellman이나, ECDHE를 비롯한 Ephemeral Diffie-Hellman 알고리즘을 쓴다면, 서버는 `ServerKeyExchange` 메시지로 정보를 더 보내야 합니다. 이 메시지에는 공유 비밀 값을 만드는 데 필요한 추가 매개변수가 들어 있습니다. 서버가 자신이 만든 DH 매개변수와 임시 공개 키를 이 메시지에 담아 보내면, 클라이언트는 이 임시 공개 키로 공유 비밀 값을 만들 수 있습니다. Ephemeral 방식에서는 서버가 인증서에 맞는 자신의 개인 키로 이 내용에 서명합니다.
+서버가 익명 Diffie-Hellman이나, ECDHE를 비롯한 Ephemeral Diffie-Hellman 알고리즘을 쓴다면, 서버는 `ServerKeyExchange` 메시지로 정보를 더 보내야 합니다. 이 메시지에는 공유 비밀 값을 만드는 데 필요한 추가 매개변수가 들어 있습니다. 서버가 자신이 만든 DH 매개변수와 임시 공개 키를 이 메시지에 담아 보내면, 클라이언트는 이 임시 공개 키로 공유 비밀 값을 만들 수 있습니다. 익명 방식과 달리 Ephemeral 방식에서는 서버가 인증서에 맞는 자신의 개인 키로 이 내용에 서명합니다.
 
 ### CertificateRequest
 
