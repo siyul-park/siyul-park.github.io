@@ -5,33 +5,33 @@ categories: "system"
 tags: ["system", "java"]
 ---
 
-JDK 21에서 가상 스레드가 공식 기능으로 추가되었습니다. 가상 스레드가 추가되기 전에는 OS 스레드를 직접 생성하고 사용자 스레드에 매핑하는 플랫폼 스레드 방식이 사용되었습니다.
+JDK 21에서 가상 스레드가 정식 기능이 되었습니다. 그전까지는 OS 스레드를 직접 만들고 사용자 스레드에 매핑하는 플랫폼 스레드 방식을 썼습니다.
 
-전통적으로 서버 애플리케이션에서는 독립적인 요청을 처리하기 위해 개별적인 스레드를 할당했습니다. 이 방식은 애플리케이션의 동시성 단위를 플랫폼의 동시성 단위와 일치시키므로 이해하기 쉽고 분석하기 쉽습니다.
+서버 애플리케이션은 전통적으로 독립적인 요청마다 스레드를 하나씩 할당했습니다. 애플리케이션의 동시성 단위와 플랫폼의 동시성 단위가 일치하니, 이해하기도 분석하기도 쉬운 방식입니다.
 
-그러나 요청량이 증가함에 따라 스레드 수도 증가되었습니다. OS 스레드는 비용이 많이 들어 CPU나 네트워크 연결과 같은 다른 리소스가 소진되기 전에 스레드 수가 제한되는 경우가 많으며, 스레드 수가 너무 많아져 자원을 얻기 위한 경쟁이 심해져 과도한 컨텍스트 스위칭이 종종 발생했습니다.
+하지만 요청이 늘면 스레드도 함께 늘어납니다. OS 스레드는 비싸기 때문에 CPU나 네트워크 연결 같은 다른 리소스가 바닥나기 전에 스레드 수가 먼저 한계에 부딪히는 일이 많았습니다. 스레드가 너무 많아지면 자원을 얻으려는 경쟁이 심해져 컨텍스트 스위칭이 과도하게 일어나기도 했습니다.
 
-그리하여 스레드 수를 최대한 적게 유지하기 위해 스레드 풀을 사용하기 시작했습니다. 하나의 스레드에서 처음부터 끝까지 요청을 처리하는 대신 I/O 작업이 완료될 때까지 해당 스레드를 풀로 반환하여 다른 요청을 처리할 수 있도록 합니다. 그리하여 많은 동시 작업을 수행할 수 있게 되었지만 비동기 프로그래밍 스타일이 필요하게 되었습니다.
+그래서 스레드 수를 최대한 적게 유지하려고 스레드 풀을 쓰기 시작했습니다. 한 스레드가 요청을 처음부터 끝까지 붙잡고 있는 대신, I/O 작업이 끝날 때까지 스레드를 풀에 돌려보내 다른 요청을 처리하게 합니다. 덕분에 많은 작업을 동시에 처리할 수 있게 되었지만, 그 대가로 비동기 프로그래밍 스타일이 필요해졌습니다.
 
-비동기식 스타일은 콜백, 반응형 같은 기존과 다른 방식이 필요합니다. 스택 추적이 가능한 컨텍스트를 제공하지 않으며, 디버거를 통해 각 단계를 따라가기 어렵고, 작업 비용을 호출자와 연결할 수 없어 프로파일링에 어려움이 있습니다.
+비동기 스타일은 콜백이나 반응형처럼 기존과는 다른 방식으로 코드를 짜야 합니다. 스택을 추적할 수 있는 컨텍스트가 없고, 디버거로 한 단계씩 따라가기도 어렵습니다. 작업 비용을 호출자와 연결할 수 없어 프로파일링도 까다롭습니다.
 
-가상 스레드의 등장으로 기존의 경험을 유지하면서도 비용을 줄일 수 있게 되었습니다. 이 방식은 스레드 풀을 사용하는 것과 유사하지만, 플랫폼에서 지원하는 기능과 긴밀하게 통합됩니다.
+가상 스레드가 나오면서, 익숙한 방식은 그대로 두고 비용만 줄일 수 있게 되었습니다. 스레드 풀을 쓰는 것과 비슷하지만, 플랫폼이 지원하는 기능과 훨씬 긴밀하게 통합되어 있습니다.
 
-사실 이러한 가상 스레드는 JVM의 역사에서 처음 등장한 것은 아니였습니다. JVM 1.3 이전에는 일부 OS에서 Green Thread가 이용되기도 했습니다. Green Thread 는 Java 21에서 안정회된 가상 스레드와 달리 단 하나의 플렛폼 스레드에 여러개의 유저 스레드가 할당되었습니다. 프로세스의 코어가 늘어나도 플렛폼 스레드 수는 확장이 되지 않았으며, 가상 스레드와 다르게 유저 스레드가 정지하면 플렛폼 스레드도 정지되었습니다. Green Thread는 플렛폼 스레드를 만들기 어려운 상황에서 주로 사용이 되었으나, 멀티 코어 프로세스가 활성화되며 점차 사라지게 됩니다.
+사실 가상 스레드 같은 개념이 JVM 역사에 처음 나온 것은 아닙니다. JVM 1.3 이전에는 일부 OS에서 Green Thread를 쓰기도 했습니다. Java 21에서 안정화된 가상 스레드와 달리, Green Thread는 플랫폼 스레드 단 하나에 여러 유저 스레드를 할당했습니다. 그래서 프로세스의 코어가 늘어나도 플랫폼 스레드 수는 늘어나지 않았고, 가상 스레드와 달리 유저 스레드가 멈추면 플랫폼 스레드도 함께 멈췄습니다. Green Thread는 주로 플랫폼 스레드를 만들기 어려운 환경에서 쓰였지만, 멀티 코어 프로세스가 널리 퍼지면서 점차 사라졌습니다.
 
-새롭게 나온 가상 스레드는 총 9가지 상태를 오가며 유저 스레드와 마운트되어 작업을 처리합니다. 하나의 유저 스레드는 여러 가상 스레드를 처리할 수 있습니다.
+새로 나온 가상 스레드는 모두 9가지 상태를 오가며, 유저 스레드에 마운트되어 작업을 처리합니다. 유저 스레드 하나가 여러 가상 스레드를 처리할 수 있습니다.
 
-- `NEW`: 스레드가 생성되었지만 아직 시작되지 않은 초기 상태입니다. `Thread.start` 메소드를 호출하여 `STARTED` 상태로 전이됩니다.
-- `STARTED`: 스레드가 시작되었지만 아직 실행되지 않은 상태를 나타냅니다. 실행이 실패하면 `TERMINATED` 상태로 전이되고, 실행이 성공하면 `RUNNING` 상태로 전이됩니다.
-- `RUNNING`: 스레드가 실행되는 상태를 나타냅니다. 유저 스레드를 언마운트하려면 `PARKING` 상태로 전이됩니다. `Thread.yield` 메소드를 호출하여 `YIELDING` 상태로 전이될 수 있습니다.
-- `PARKING`: 언마운트 중인 상태를 나타냅니다. `Thread.yield` 호출이 성공하면 `PARKED` 상태로, 실패하면 `PINNED` 상태로 전이됩니다.
-- `PARKED`: 언마운트된 상태를 나타냅니다. `unpark` 메소드 호출이 발생하거나 인터럽트가 발생하면 `RUNNABLE` 상태로 전이됩니다.
-- `PINNED`: 마운트된 상태이지만 실행되지 않는 상태를 나타냅니다. `unpark` 메소드 호출이 발생하거나 인터럽트가 발생하면 `RUNNABLE` 상태로 전이됩니다.
-- `RUNNABLE`: 실행 가능한 상태이지만 아직 유저 스레드에 마운트되지 않아 실행되지 않는 상태를 나타냅니다. 실행되면 `RUNNING` 상태로 전이됩니다.
-- `YIELDING`: 스레드가 대기를 원하는 상태를 나타냅니다. `Thread.yield` 호출이 성공하면 `RUNNABLE` 상태로, 실패하면 `RUNNING` 상태로 유지됩니다.
-- `TERMINATED`: 스레드가 종료되었음을 나타냅니다.
+- `NEW`: 스레드가 만들어졌지만 아직 시작하지 않은 초기 상태입니다. `Thread.start` 메소드를 호출하면 `STARTED` 상태가 됩니다.
+- `STARTED`: 스레드가 시작되었지만 아직 실행되지 않은 상태입니다. 실행에 실패하면 `TERMINATED`, 성공하면 `RUNNING` 상태가 됩니다.
+- `RUNNING`: 스레드가 실행 중인 상태입니다. 유저 스레드에서 언마운트하려면 `PARKING` 상태로 넘어갑니다. `Thread.yield` 메소드를 호출하면 `YIELDING` 상태로 넘어갈 수 있습니다.
+- `PARKING`: 언마운트하는 중인 상태입니다. `Thread.yield` 호출이 성공하면 `PARKED`, 실패하면 `PINNED` 상태가 됩니다.
+- `PARKED`: 언마운트된 상태입니다. `unpark` 메소드가 호출되거나 인터럽트가 걸리면 `RUNNABLE` 상태가 됩니다.
+- `PINNED`: 마운트되어 있지만 실행되지는 않는 상태입니다. `unpark` 메소드가 호출되거나 인터럽트가 걸리면 `RUNNABLE` 상태가 됩니다.
+- `RUNNABLE`: 실행할 수 있지만 아직 유저 스레드에 마운트되지 않아 실행되지 않은 상태입니다. 실행되면 `RUNNING` 상태가 됩니다.
+- `YIELDING`: 스레드가 양보하려는 상태입니다. `Thread.yield` 호출이 성공하면 `RUNNABLE` 상태가 되고, 실패하면 `RUNNING` 상태로 남습니다.
+- `TERMINATED`: 스레드가 종료된 상태입니다.
 
-가상 스레드가 실행되면 `NEW`에서 `STARTED`로 상태를 전이하고 실행할 작업을 유저 스레드의 작업 큐에 넣습니다.
+가상 스레드를 실행하면 상태가 `NEW`에서 `STARTED`로 바뀌고, 실행할 작업이 유저 스레드의 작업 큐에 들어갑니다.
 
 ```java
 void start(ThreadContainer container) {
@@ -65,7 +65,7 @@ void start(ThreadContainer container) {
 }
 ```
 
-스케줄러는 기본적으로 `ForkJoinPool`을 사용하며 모든 가상 스레드가 이를 공유합니다. `ForkJoinPool`은 하나의 작업 큐를 여러 유저 스레드가 함께 공유하며, 공용 큐에 등록된 작업을 각 스레드가 자신의 내부 큐로 가져가서 처리합니다. 그리고 처리하고 있는 작업이 없는 경우에는 서로의 큐에 접근하여 작업을 가져와 처리합니다. 또한, 하나의 스레드에서 처리하기 어려운 큰 작업은 여러 작은 작업으로 분할하여 처리하고 결과를 합칩니다.
+스케줄러는 기본으로 `ForkJoinPool`을 쓰며, 모든 가상 스레드가 이 풀을 함께 씁니다. `ForkJoinPool`에서는 여러 유저 스레드가 작업 큐 하나를 공유하고, 각 스레드는 공용 큐에 들어온 작업을 자기 내부 큐로 가져가 처리합니다. 처리할 작업이 없는 스레드는 다른 스레드의 큐에서 작업을 가져와 처리합니다. 스레드 하나가 감당하기 어려운 큰 작업은 작은 작업 여러 개로 쪼개 처리한 뒤 결과를 합칩니다.
 
 ```java
 private static final ForkJoinPool DEFAULT_SCHEDULER = createDefaultScheduler();
@@ -80,7 +80,7 @@ private void submitRunContinuation() {
 }
 ```
 
-`ForkJoinPool`에 등록된 `runContinuation`은 스레드의 상태를 `RUNNING`으로 변경하고 실행할 작업이 등록된 `VThreadContinuation`를 실행합니다. `VThreadContinuation`은 실행할 작업 뿐만 아니라 실행에 필요한 컨텍스트 정보를 함께 저장하고 작업의 영속성을 관리합니다.
+`ForkJoinPool`에 등록된 `runContinuation`은 스레드 상태를 `RUNNING`으로 바꾸고, 실행할 작업이 담긴 `VThreadContinuation`을 실행합니다. `VThreadContinuation`은 실행할 작업과 함께 실행에 필요한 컨텍스트 정보도 저장하고, 작업의 영속성을 관리합니다.
 
 ```java
 private void runContinuation() {
@@ -116,7 +116,7 @@ private void runContinuation() {
 }
 ```
 
-실제 작업 실행은 `VirtualThread`에 위임되어 있으며, `run` 메소드를 통해 처리됩니다. `run` 메소드는 플렛폼 스레드를 가상 스레드를 마운트하고 필요한 컨텍스트를 바인딩한 후 작업을 실행합니다. 마운트된 플렛폼 스레드는 `carrier thread`로 불립니다.
+실제 작업 실행은 `VirtualThread`의 `run` 메소드가 맡습니다. `run` 메소드는 플랫폼 스레드에 가상 스레드를 마운트하고, 필요한 컨텍스트를 바인딩한 다음 작업을 실행합니다. 이렇게 마운트된 플랫폼 스레드를 `carrier thread`라고 부릅니다.
 
 ```java
 private static class VThreadContinuation extends Continuation {
@@ -185,7 +185,7 @@ private void run(Runnable task) {
 }
 ```
 
-가상 스레드에서 `Thread.yield`나 `Thread.sleep`와 같은 인터럽트가 발생하면 `VirtualThread`가 해당 연산을 실행합니다. 
+가상 스레드에서 `Thread.yield`나 `Thread.sleep` 같은 인터럽트가 일어나면, 해당 연산은 `VirtualThread`가 실행합니다.
 
 ```java
 public static void yield() {
@@ -197,7 +197,7 @@ public static void yield() {
 }
 ```
 
-`tryYield`는 `yieldContinuation`을 호출하여 스레드를 일시 중단하고 언마운트합니다. 
+`tryYield`는 `yieldContinuation`을 호출해 스레드를 잠시 멈추고 언마운트합니다.
 
 ```java
 void tryYield() {
@@ -216,7 +216,7 @@ void tryYield() {
 }
 ```
 
-마찬가지로 인터럽트가 발생하여 가상 스레드가 일시 중단되면 `park`가 호출되어 스레드가 언마운트되고 상태가 `PARKING` 또는 `PINNED`으로 전이됩니다.
+마찬가지로 인터럽트로 가상 스레드가 잠시 멈추면 `park`가 호출됩니다. 스레드는 언마운트되고, 상태는 `PARKING`이나 `PINNED`로 바뀝니다.
 
 ```java
 void park() {
@@ -282,7 +282,7 @@ private void parkOnCarrierThread(boolean timed, long nanos) {
 }
 ```
 
-`U.park`은 플랫폼 스레드를 언마운트하지 않고 고정된 상태에서 중단하며, `yieldContinuation`은 실행 중인 플랫폼 스레드를 언마운트한 후 일시 중단시켜 스레드 풀로 플랫폼 스레드를 반환합니다. `U.park`은 마운트 중이던 스레드를 그대로 점유하므로 `yieldContinuation`가 실패했을 경우만 사용됩니다.
+`U.park`는 플랫폼 스레드를 언마운트하지 않고 고정된 채로 멈춥니다. 반면 `yieldContinuation`은 실행 중인 플랫폼 스레드를 언마운트한 뒤 잠시 멈추고, 플랫폼 스레드를 스레드 풀에 돌려줍니다. `U.park`는 마운트하고 있던 스레드를 그대로 붙잡고 있기 때문에 `yieldContinuation`이 실패했을 때만 씁니다.
 
 ```java
 @Deprecated(since="22", forRemoval=true)
@@ -329,7 +329,7 @@ private void setCarrierThread(Thread carrier) {
 }
 ```
 
-`yieldContinuation`가 호출하는 `Continuation.yield`는 JNI(Java Native Interface)를 통해 JVM과 연결된 네이티브 메소드인 `doYield`를 통해 스레드를 일시 중단 시킵니다.
+`yieldContinuation`이 호출하는 `Continuation.yield`는 `doYield`로 스레드를 잠시 멈춥니다. `doYield`는 JNI(Java Native Interface)로 JVM과 연결된 네이티브 메소드입니다.
 
 ```java
 public static boolean yield(ContinuationScope scope) {
@@ -379,7 +379,7 @@ private boolean yield0(ContinuationScope scope, Continuation child) {
 }
 ```
 
-`doYield`은 `freeze`를 호출하여 현재 스택을 힙에 복사하여 저장합니다.
+`doYield`는 `freeze`를 호출해 현재 스택을 힙에 복사해 둡니다.
 
 ```
 Thread-stack layout on freeze/thaw.
@@ -453,7 +453,7 @@ static JRT_BLOCK_ENTRY(int, freeze(JavaThread* current, intptr_t* sp))
 JRT_END
 ```
 
-다시 가상 스레드가 실행되면 `unpark` 메소드가 호출되어 유저 스레드에 마운트되고 컨텍스트가 로딩됩니다. `unpark`는 `submitRunContinuation`를 호출하여 상태를 `RUNNING`으로 변경하고 등록된 작업을 다시 시작합니다. 만약 상태가 `PINNED`이면 이미 스레드가 마운트되어 있으므로 이미 마운트된 스레드를 재개합니다.
+가상 스레드가 다시 실행될 때는 `unpark` 메소드가 호출되어 유저 스레드에 마운트되고 컨텍스트를 불러옵니다. `unpark`는 `submitRunContinuation`을 호출해 상태를 `RUNNING`으로 바꾸고 등록된 작업을 다시 시작합니다. 상태가 `PINNED`라면 스레드가 이미 마운트되어 있으므로, 마운트된 그 스레드를 그대로 재개합니다.
 
 ```java
 void unpark() {
@@ -490,7 +490,7 @@ void unpark() {
 }
 ```
 
-많은 연산이 가상 스레드를 지원하지만 일부 플렛폼 스레드를 같이 중지시키는 연산을 사용하면 스레드 풀에 있는 플렛폼 스레드 수를 일시적으로 늘여 플렛폼 스레드의 고갈을 방지힙니다. 동기 시스템 콜 외에도 `synchronized`를 사용하거나 네이티브 함수를 호출하면 플렛폼 스레드가 중단되게 됩니다. 그래서 `synchronized`를 많이 이용하던 `Spring`이나 `MySQL` 같은 라이브러리들은 대신 `ReentrantLock`을 사용하도록 마이그레이션이 이루어지고 있습니다.
+많은 연산이 가상 스레드를 지원하지만, 플랫폼 스레드까지 함께 멈추게 하는 연산도 일부 있습니다. 이런 연산을 쓰면 스레드 풀의 플랫폼 스레드 수를 잠시 늘려 플랫폼 스레드가 바닥나지 않게 합니다. 동기 시스템 콜 말고도 `synchronized`를 쓰거나 네이티브 함수를 호출하면 플랫폼 스레드가 멈춥니다. 그래서 `synchronized`를 많이 쓰던 `Spring`이나 `MySQL` 같은 라이브러리는 `ReentrantLock`을 쓰도록 옮겨 가고 있습니다.
 
 ## 참고 문서
 - [openjdk](https://github.com/openjdk/jdk)
