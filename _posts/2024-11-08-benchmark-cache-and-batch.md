@@ -100,7 +100,7 @@ class RedisStorage<ID : Any, T : Any> : Storage<ID, T> {
 }
 ```
 
-캐시를 여러 계층으로 관리하기 위해 `NestedStorage` 인터페이스를 정의합니다. 트랜잭션 단위로 자식 캐시를 부모 캐시와 분리해서 다루고, 트랜잭션이 끝나면 자식 캐시의 내용을 부모 캐시에 병합합니다.
+캐시를 여러 계층으로 관리하기 위해 `NestedStorage` 인터페이스를 정의합니다. 트랜잭션 단위로 자식 캐시를 부모 캐시와 분리해서 다루고, 트랜잭션이 커밋되면 자식 캐시의 내용을 부모 캐시에 병합합니다.
 
 ```kotlin
 interface NestedStorage<ID : Any, T : Any> : Storage<ID, T> {
@@ -114,7 +114,7 @@ interface NestedStorage<ID : Any, T : Any> : Storage<ID, T> {
 }
 ```
 
-이제 `TransactionSynchronization`을 상속해 트랜잭션이 시작되면 캐시를 분기하고, 커밋되면 자식 캐시를 부모 캐시에 병합합니다. 이렇게 해서 최종적으로 데이터의 일관성을 지킵니다.
+이제 `TransactionSynchronization`을 상속해 트랜잭션 안에서 캐시 저장소를 처음 가져올 때 자식 캐시로 분기하고, 커밋되면 자식 캐시를 부모 캐시에 병합합니다. 이렇게 해서 최종적으로 데이터의 일관성을 지킵니다.
 
 ```kotlin
 class TransactionalStorageProvider<S : NestedStorage<S>> {

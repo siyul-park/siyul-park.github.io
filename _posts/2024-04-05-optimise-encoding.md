@@ -116,7 +116,7 @@ if typ.Elem().Kind() == reflect.Struct {
 }
 ```
 
-최적화한 뒤 성능이 최대 3.25배까지 좋아졌습니다. 다만 `map`처럼 타입을 미리 알기 어려운 경우에는 컴파일 단계의 오버헤드 때문에 오히려 조금 느려졌습니다.
+최적화한 뒤 성능이 최대 3.24배까지 좋아졌습니다. 다만 `map`을 인코딩할 때처럼 타입을 미리 알기 어려운 경우에는 컴파일 단계의 오버헤드 때문에 오히려 조금 느려졌습니다.
 
 ```shell
 --Prev--
@@ -132,7 +132,7 @@ BenchmarkMap_Decode/map-16         	 2069302	       553.2 ns/op
 BenchmarkMap_Decode/struct-16      	 3717460	       321.8 ns/op
 ```
 
-[ApacheBench](https://httpd.apache.org/docs/)로 ping 예제를 다시 돌려 봤습니다. 요청 하나에 걸리는 시간이 0.128ms에서 0.090ms로 줄어 1.42배 빨라졌습니다.
+[ApacheBench](https://httpd.apache.org/docs/)로 ping 예제를 다시 돌려 봤습니다. 전체 시간을 요청 수로 나눈 값이 0.128ms에서 0.090ms로 줄어, 처리 속도가 1.42배가 되었습니다.
 
 ```shell
 --Prev--

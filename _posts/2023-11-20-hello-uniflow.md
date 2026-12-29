@@ -31,10 +31,10 @@ make init
 make build
 ```
 
-빌드 결과물은 /dist 디렉토리에 생깁니다.
+빌드 결과물은 프로젝트의 dist 디렉토리에 생깁니다.
 
 ```bash
-ls /dist
+ls dist
 uniflow
 ```
 
@@ -72,7 +72,7 @@ uniflow
 이제 uniflow를 시작해 봅시다.
 
 ```bash
-./dist/uniflow start --filename example/ping.yaml
+./dist/uniflow start --filename examples/ping.yaml
 ```
 
 HTTP 엔드포인트가 제대로 응답하는지 확인해 봅니다.
@@ -185,7 +185,7 @@ pong#
 이제 `boot`를 실행하고 설치된 노드를 조회해 봅시다.
 
 ```bash
-./dist/uniflow start --filename example/boot.yaml --namespace system
+./dist/uniflow start --filename examples/boot.yaml --namespace system
 ```
 
 ```bash

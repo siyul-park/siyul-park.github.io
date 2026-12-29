@@ -595,7 +595,7 @@ func (c *Collection) FindMany(_ context.Context, filter *database.Filter, opts .
 }
 ```
 
-이렇게 만든 인덱스를 쓰면 쓰지 않을 때보다 200배 빠릅니다. 벤치마크에는 문서 1000개가 저장된 `Collection`을 썼습니다.
+이렇게 만든 인덱스를 쓰면 쓰지 않을 때보다 약 200배 빠릅니다. 벤치마크에는 문서 1000개가 저장된 `Collection`을 썼습니다.
 
 ```go
 BenchmarkCollection_FindOne/With_Index-4                  426932              3373 ns/op             416 B/op         15 allocs/op

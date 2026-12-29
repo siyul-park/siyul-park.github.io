@@ -19,19 +19,19 @@ JDK 21에서 가상 스레드가 정식 기능이 되었습니다. 그전까지�
 
 사실 JVM에 가상 스레드 같은 개념이 나온 것은 이번이 처음이 아닙니다. JVM 1.3 이전에는 일부 OS에서 Green Thread를 쓰기도 했습니다. Java 21에서 안정화된 가상 스레드와 달리, Green Thread는 단 하나의 플랫폼 스레드에 여러 유저 스레드를 할당했습니다. 그래서 프로세서의 코어가 늘어나도 플랫폼 스레드 수는 늘어나지 않았고, 가상 스레드와 달리 유저 스레드가 멈추면 플랫폼 스레드도 함께 멈췄습니다. Green Thread는 주로 플랫폼 스레드를 만들기 어려운 환경에서 쓰였지만, 멀티 코어 프로세서가 널리 퍼지면서 점차 사라졌습니다.
 
-새로 나온 가상 스레드는 9가지 상태를 오가며, 유저 스레드에 마운트되어 작업을 처리합니다. 유저 스레드 하나가 여러 가상 스레드를 처리할 수 있습니다.
+새로 나온 가상 스레드는 9가지 상태를 오가며, 플랫폼 스레드에 마운트되어 작업을 처리합니다. 플랫폼 스레드 하나가 여러 가상 스레드를 처리할 수 있습니다.
 
 - `NEW`: 스레드가 만들어졌지만 아직 시작하지 않은 초기 상태입니다. `Thread.start` 메소드를 호출하면 `STARTED` 상태가 됩니다.
 - `STARTED`: 스레드가 시작되었지만 아직 실행되지 않은 상태입니다. 실행에 실패하면 `TERMINATED`, 성공하면 `RUNNING` 상태가 됩니다.
-- `RUNNING`: 스레드가 실행 중인 상태입니다. 유저 스레드에서 언마운트하려고 하면 `PARKING` 상태가 됩니다. `Thread.yield` 메소드를 호출하면 `YIELDING` 상태가 될 수 있습니다.
-- `PARKING`: 언마운트하는 중인 상태입니다. `Thread.yield` 호출이 성공하면 `PARKED`, 실패하면 `PINNED` 상태가 됩니다.
+- `RUNNING`: 스레드가 실행 중인 상태입니다. 플랫폼 스레드에서 언마운트하려고 하면 `PARKING` 상태가 됩니다. `Thread.yield` 메소드를 호출하면 `YIELDING` 상태가 될 수 있습니다.
+- `PARKING`: 언마운트하는 중인 상태입니다. 내부에서 호출한 `Continuation.yield`가 성공하면 `PARKED`, 실패하면 `PINNED` 상태가 됩니다.
 - `PARKED`: 언마운트된 상태입니다. `unpark` 메소드가 호출되거나 인터럽트가 걸리면 `RUNNABLE` 상태가 됩니다.
-- `PINNED`: 마운트되어 있지만 실행되지는 않는 상태입니다. `unpark` 메소드가 호출되거나 인터럽트가 걸리면 `RUNNABLE` 상태가 됩니다.
-- `RUNNABLE`: 실행할 수 있지만 유저 스레드에 마운트되지 않아 아직 실행되지 않은 상태입니다. 실행되면 `RUNNING` 상태가 됩니다.
+- `PINNED`: 마운트되어 있지만 실행되지는 않는 상태입니다. `unpark` 메소드가 호출되거나 인터럽트가 걸리면 같은 플랫폼 스레드에서 이어서 실행되어 `RUNNING` 상태가 됩니다.
+- `RUNNABLE`: 실행할 수 있지만 플랫폼 스레드에 마운트되지 않아 아직 실행되지 않은 상태입니다. 실행되면 `RUNNING` 상태가 됩니다.
 - `YIELDING`: 스레드가 양보하려는 상태입니다. `Thread.yield` 호출이 성공하면 `RUNNABLE` 상태가 되고, 실패하면 `RUNNING` 상태로 남습니다.
 - `TERMINATED`: 스레드가 종료된 상태입니다.
 
-가상 스레드를 실행하면 상태가 `NEW`에서 `STARTED`로 바뀌고, 실행할 작업이 유저 스레드의 작업 큐에 들어갑니다.
+가상 스레드를 실행하면 상태가 `NEW`에서 `STARTED`로 바뀌고, 실행할 작업이 스케줄러의 작업 큐에 들어갑니다.
 
 ```java
 void start(ThreadContainer container) {
@@ -65,7 +65,7 @@ void start(ThreadContainer container) {
 }
 ```
 
-기본 스케줄러는 `ForkJoinPool`이며, 모든 가상 스레드가 이 풀을 공유합니다. `ForkJoinPool`에서는 여러 유저 스레드가 작업 큐 하나를 공유하고, 각 스레드는 공용 큐에 들어온 작업을 자기 내부 큐로 가져가 처리합니다. 처리할 작업이 없는 스레드는 다른 스레드의 큐에서 작업을 가져와 처리합니다. 스레드 하나로 처리하기 어려운 큰 작업은 작은 작업 여러 개로 나눠 처리한 뒤 결과를 합칩니다.
+기본 스케줄러는 `ForkJoinPool`이며, 모든 가상 스레드가 이 풀을 공유합니다. `ForkJoinPool`에서는 여러 플랫폼 스레드가 작업 큐 하나를 공유하고, 각 스레드는 공용 큐에 들어온 작업을 자기 내부 큐로 가져가 처리합니다. 처리할 작업이 없는 스레드는 다른 스레드의 큐에서 작업을 가져와 처리합니다. 스레드 하나로 처리하기 어려운 큰 작업은 작은 작업 여러 개로 나눠 처리한 뒤 결과를 합칩니다.
 
 ```java
 private static final ForkJoinPool DEFAULT_SCHEDULER = createDefaultScheduler();
@@ -80,7 +80,7 @@ private void submitRunContinuation() {
 }
 ```
 
-`ForkJoinPool`에 등록된 `runContinuation`은 스레드 상태를 `RUNNING`으로 바꾸고, 실행할 작업이 담긴 `VThreadContinuation`을 실행합니다. `VThreadContinuation`은 실행할 작업과 실행에 필요한 컨텍스트 정보를 저장하고, 작업의 영속성을 관리합니다.
+`ForkJoinPool`에 등록된 `runContinuation`은 스레드 상태를 `RUNNING`으로 바꾸고, 실행할 작업이 담긴 `VThreadContinuation`을 실행합니다. `VThreadContinuation`은 실행할 작업과 실행에 필요한 컨텍스트 정보를 저장해 두고, 멈춘 작업을 이어서 실행할 수 있게 합니다.
 
 ```java
 private void runContinuation() {
@@ -185,7 +185,7 @@ private void run(Runnable task) {
 }
 ```
 
-가상 스레드에서 `Thread.yield`나 `Thread.sleep` 같은 인터럽트가 일어나면, 그 연산은 `VirtualThread`가 처리합니다.
+가상 스레드에서 `Thread.yield`나 `Thread.sleep`을 호출하면, 그 연산은 `VirtualThread`가 처리합니다.
 
 ```java
 public static void yield() {
@@ -216,7 +216,7 @@ void tryYield() {
 }
 ```
 
-인터럽트 때문에 가상 스레드가 잠시 멈출 때는 `park`가 호출됩니다. 이때도 스레드는 언마운트되고, 상태는 `PARKING`이나 `PINNED`로 바뀝니다.
+`LockSupport.park` 등으로 가상 스레드가 잠시 멈출 때는 `VirtualThread`의 `park`가 호출됩니다. 이때도 상태를 `PARKING`으로 바꾸고 스레드를 언마운트합니다. 언마운트하지 못하면 `PINNED` 상태가 되어 플랫폼 스레드와 함께 멈춥니다.
 
 ```java
 void park() {
@@ -329,7 +329,7 @@ private void setCarrierThread(Thread carrier) {
 }
 ```
 
-`yieldContinuation`이 호출하는 `Continuation.yield`는 `doYield`로 스레드를 잠시 멈춥니다. `doYield`는 JNI로 JVM과 연결된 네이티브 메소드입니다.
+`yieldContinuation`이 호출하는 `Continuation.yield`는 `doYield`로 스레드를 잠시 멈춥니다. `doYield`는 네이티브 메소드로 선언되어 있지만, JNI로 연결된 함수 대신 JVM이 직접 생성한 코드가 실행됩니다.
 
 ```java
 public static boolean yield(ContinuationScope scope) {
@@ -453,7 +453,7 @@ static JRT_BLOCK_ENTRY(int, freeze(JavaThread* current, intptr_t* sp))
 JRT_END
 ```
 
-가상 스레드를 다시 실행할 때는 `unpark` 메소드를 호출해 유저 스레드에 마운트하고 컨텍스트를 불러옵니다. `unpark`는 `submitRunContinuation`을 호출해 상태를 `RUNNING`으로 바꾸고 등록된 작업을 다시 시작합니다. 상태가 `PINNED`라면 스레드가 이미 마운트되어 있으므로, 그 스레드를 그대로 재개합니다.
+가상 스레드를 다시 실행할 때는 `unpark` 메소드를 호출합니다. `unpark`는 상태를 `UNPARKED`로 바꾸고 `submitRunContinuation`을 호출해 작업을 스케줄러에 다시 등록합니다. 아래 코드는 JDK 22의 코드이며, 여기에 나오는 `UNPARKED`는 앞에서 설명한 JDK 21의 상태 가운데 `unpark`된 뒤의 `RUNNABLE`에 해당합니다. 등록된 작업이 실행되면 상태가 `RUNNING`으로 바뀌고, 가상 스레드는 플랫폼 스레드에 다시 마운트되어 컨텍스트를 불러옵니다. 상태가 `PINNED`라면 스레드가 이미 마운트되어 있으므로, 그 스레드를 그대로 재개합니다.
 
 ```java
 void unpark() {
@@ -490,7 +490,7 @@ void unpark() {
 }
 ```
 
-많은 연산이 가상 스레드를 지원하지만, 일부 연산은 플랫폼 스레드까지 함께 멈추게 합니다. 이런 연산을 쓰면 스레드 풀의 플랫폼 스레드 수를 잠시 늘려 플랫폼 스레드가 부족해지지 않게 합니다. 동기 시스템 콜을 호출할 때뿐 아니라 `synchronized`를 쓰거나 네이티브 함수를 호출할 때도 플랫폼 스레드가 멈춥니다. 그래서 `synchronized`를 많이 쓰던 `Spring`이나 `MySQL` 같은 라이브러리는 이를 `ReentrantLock`으로 바꿔 가고 있습니다.
+많은 연산이 가상 스레드를 지원하지만, 일부 연산은 플랫폼 스레드까지 함께 멈추게 합니다. 이런 연산 가운데 일부는 스레드 풀의 플랫폼 스레드 수를 잠시 늘려 플랫폼 스레드가 부족해지지 않게 합니다. 동기 시스템 콜을 호출할 때뿐 아니라 `synchronized`를 쓰거나 네이티브 함수를 호출하는 동안 가상 스레드가 멈출 때도 플랫폼 스레드가 함께 멈춥니다. 하지만 가상 스레드가 이렇게 플랫폼 스레드에 고정된 경우에는 대개 스레드 수를 늘리지 않습니다. 그래서 `synchronized`를 많이 쓰던 `Spring`이나 `MySQL` 같은 라이브러리는 이를 `ReentrantLock`으로 바꿔 가고 있습니다.
 
 ## 참고 문서
 - [openjdk](https://github.com/openjdk/jdk)

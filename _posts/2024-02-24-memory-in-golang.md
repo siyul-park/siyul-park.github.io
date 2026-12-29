@@ -13,13 +13,13 @@ Go는 정적 타입 컴파일 언어의 효율을 유지하면서도 동적 언�
 
 ## 메모리 구조
 
-초창기 GC의 성능은 끔찍했습니다. 늘 전체 CPU 자원의 25%를 쓰면서도 STW(Stop-the-World)가 자주 일어나 런타임이 멈추곤 했습니다. Read Barrier Free Concurrent Copying GC로 개선하려는 시도도 있었습니다. 하지만 C로 작성된 런타임을 Go로 다시 쓰고 컴파일러 성능을 높이는 일이 먼저였기 때문에, 결국 GC를 병렬로 실행할 수 있게 바꾸는 데 그쳤습니다.
+초창기 GC의 성능은 끔찍했습니다. STW(Stop-the-World)가 자주 일어나 런타임이 멈추곤 했습니다. Read Barrier Free Concurrent Copying GC로 개선하려는 시도도 있었습니다. 하지만 C로 작성된 런타임을 Go로 다시 쓰고 컴파일러 성능을 높이는 일이 먼저였기 때문에, 결국 GC를 애플리케이션과 동시에 실행할 수 있게 바꾸는 데 그쳤습니다. 이렇게 바뀐 GC는 마킹하는 동안 전체 CPU 자원의 25%를 씁니다.
 
-그 뒤 Go는 압축 대신 TCMalloc을 바탕으로 한 자체 메모리 관리 방식을 도입했습니다.
+Go는 압축 대신 TCMalloc을 바탕으로 한 자체 메모리 관리 방식을 씁니다.
 
 ### mspan
 
-이 방식은 메모리를 67가지 크기의 페이지 블록으로 나누고, 같은 크기의 페이지 블록을 묶어 `mspan`을 만듭니다. `mspan`은 페이지의 시작 주소, 크기, 포함된 페이지 수, 정리(sweep) 상태를 가진 이중 연결 리스트입니다. 페이지 크기가 같은 `mspan`도 두 종류로 나뉩니다. `scan`은 포인터를 가진 객체를 담고, `nonscan`은 포인터가 없어서 의존성을 더 따라가지 않아도 되는 객체를 담습니다.
+이 방식은 작은 객체를 크기에 따라 67가지 등급으로 나누고, 연속된 페이지를 묶어 같은 등급의 객체만 담는 `mspan`을 만듭니다. `mspan`은 페이지의 시작 주소, 크기, 포함된 페이지 수, 정리(sweep) 상태를 가지며, 이중 연결 리스트로 서로 이어집니다. 크기 등급이 같은 `mspan`도 두 종류로 나뉩니다. `scan`은 포인터를 가진 객체를 담고, `nonscan`은 포인터가 없어서 의존성을 더 따라가지 않아도 되는 객체를 담습니다.
 
 ```go
 type mspan struct {
@@ -42,11 +42,11 @@ type mspan struct {
 }
 ```
 
-객체의 메타 정보는 헤더에 두지 않고 `mspan` 안의 비트로 관리합니다. `allocBits`는 할당 여부를, `gcmarkBits`는 GC 과정에서 쓰는 정보를, `pinnerBits`는 객체가 고정되었는지를 나타냅니다. GC가 객체를 정리할 때는 이전 `gcmarkBits`를 초기화하고, `allocBits`를 `gcmarkBits`로 바꿉니다.
+객체의 할당과 마킹 상태는 객체의 헤더에 두지 않고 `mspan`의 비트로 관리합니다. `allocBits`는 할당 여부를, `gcmarkBits`는 GC 과정에서 쓰는 정보를, `pinnerBits`는 객체가 고정되었는지를 나타냅니다. GC가 객체를 정리할 때는 `gcmarkBits`를 새 `allocBits`로 삼고, `gcmarkBits`는 빈 비트로 새로 만듭니다.
 
 ### mcache
 
-`mcache`는 각 고루틴이 잠금 없이 빠르게 메모리를 할당할 수 있도록 둔 스레드 로컬 캐시입니다.
+`mcache`는 고루틴이 잠금 없이 빠르게 메모리를 할당할 수 있도록 둔 캐시입니다. 스레드 로컬 캐시와 비슷하지만, 고루틴을 실행하는 논리 프로세서인 P마다 하나씩 있습니다.
 
 ```go
 type mcache struct {
@@ -60,11 +60,11 @@ type mcache struct {
 }
 ```
 
-`mcache`는 객체를 세 곳에 나눠 담습니다. 크기와 수명이 정해진 객체는 `stackcache`에, 16바이트보다 작은 객체는 `tiny`에, 32KB보다 작은 객체는 `alloc`에 담습니다. 쓸 수 있는 `mspan`이 없으면 `mcentral`에 요청해 새 `mspan`을 받아 옵니다.
+`mcache`는 메모리를 세 곳에 나눠 관리합니다. 고루틴의 스택으로 쓸 메모리는 `stackcache`에 두고, 16바이트보다 작고 포인터가 없는 객체는 `tiny`에, 32KB보다 작은 나머지 객체는 `alloc`에 담습니다. `alloc`에 쓸 수 있는 `mspan`이 없으면 `mcentral`에 요청해 새 `mspan`을 받아 옵니다.
 
 ### mcentral
 
-페이지 크기가 같은 `mspan`은 모두 `mcentral`로 묶입니다. `mcentral`에는 빈 페이지가 남아 있어 할당할 수 있는 `partial`과, 더는 할당할 수 없는 `full`이 있습니다.
+`spanClass`가 같은 `mspan`은 모두 `mcentral`로 묶입니다. `mcentral`에는 객체를 담을 자리가 남아 있어 할당할 수 있는 `partial`과, 더는 할당할 수 없는 `full`이 있습니다.
 
 ```go
 type mcentral struct {
@@ -112,19 +112,21 @@ Go는 객체를 크기별로 나누고, 크기마다 다른 정책으로 메모�
 
 ### Small
 
-16바이트보다 크고 32KB보다 작은 보통 객체도 Tiny처럼 `mcache`에 할당합니다. 다만 여러 요청을 메모리 블록 하나로 묶지는 않습니다. 또 객체가 포인터를 가지고 있어서 GC가 재귀적으로 스캔할 수 있습니다. 할당할 때는 요청한 객체 크기와 가장 가까운 `mspan` 종류를 찾습니다. `mcache`에 쓸 수 있는 `mspan`이 없을 때 `mcentral`이나 운영체제에서 받아 오는 과정은 Tiny와 같습니다.
+16바이트보다 크고 32KB보다 작은 보통 객체도 Tiny처럼 `mcache`에 할당합니다. 다만 여러 요청을 메모리 블록 하나로 묶지는 않습니다. 또 Tiny와 달리 포인터를 가진 객체도 할당할 수 있고, 이런 객체는 GC가 재귀적으로 스캔합니다. 할당할 때는 요청한 객체 크기와 가장 가까운 `mspan` 종류를 찾습니다. `mcache`에 쓸 수 있는 `mspan`이 없을 때 `mcentral`이나 운영체제에서 받아 오는 과정은 Tiny와 같습니다.
 
 ### Large
 
-32KB보다 큰 객체는 여러 고루틴이 함께 쓸 가능성이 높습니다. 그래서 할당과 접근에 드는 오버헤드를 줄이려고 `mcache`를 거치지 않고 `mheap`에 바로 할당합니다. 요청한 객체 크기와 가장 가까운 `mspan` 종류를 찾아 `mcentral`에서 새 `mspan`을 받아 옵니다. 쓸 수 있는 `mspan`이 없으면 운영체제에서 새 `arena`를 받아 `mspan`을 만들어 돌려줍니다.
+32KB보다 큰 객체는 크기 등급으로 나누지 않고, `mcache`와 `mcentral`을 거치지 않고 `mheap`에 바로 할당합니다. `mheap`은 요청한 크기를 담는 데 필요한 만큼 페이지를 모아 그 객체만 쓰는 `mspan`을 만들어 돌려줍니다. 남은 페이지가 모자라면 운영체제에서 새 `arena`를 받아 옵니다.
 
 ## Garbage Collector (GC)
 
-Go의 GC는 쓰기 장벽을 사용하고, 여러 스레드로 마킹과 정리를 병렬로 처리합니다. JVM의 CMS GC와 달리 세대별 GC나 압축은 지원하지 않습니다.
+Go의 GC는 쓰기 장벽을 사용하고, 여러 스레드로 마킹과 정리를 병렬로 처리합니다. 세대를 나누는 JVM의 CMS GC와 달리 세대별 GC는 지원하지 않습니다. 압축도 하지 않습니다.
 
-Go의 GC는 Request Oriented Collector를 바탕으로 합니다. 컴파일 단계에서 수명이 정해진 객체는 최대한 스택에 할당하고, 끝났거나 휴면 중인 고루틴과 관련된 자원은 더 빨리 해제할 수 있다고 가정하는 방식입니다. 덕분에 전역 동기화를 최대한 줄이고 쉽게 확장할 수 있게 되었습니다. 여기에 TCMalloc에서 영감을 받은 고루틴별 캐시와 크기별 할당으로 단편화도 줄였습니다.
+Go는 컴파일 단계의 이스케이프 분석으로 수명이 정해진 객체를 최대한 스택에 할당해, GC가 처리할 객체를 줄입니다. 여기에 TCMalloc에서 영감을 받은 P별 캐시와 크기별 할당으로 단편화도 줄였습니다.
 
-초기 구현에서는 쓰기 장벽을 항상 켜 둬야 했기 때문에, 비복사 세대별 GC를 구현하려는 시도가 있었습니다. 하지만 개선한 쓰기 장벽도 충분히 빠르지 않았습니다. 게다가 똑똑한 컴파일러 덕분에 수명이 짧은 객체가 이미 스택에 많이 할당되고 있어서, 런타임이 있는 다른 언어의 세대별 GC만큼 효과가 나지 않았습니다. 결국 Go는 세대별 GC 없이 쓰기 장벽을 최소화하는 쪽으로 방향을 잡았습니다.
+Request Oriented Collector라는 방식을 시도한 적도 있습니다. 끝났거나 휴면 중인 고루틴과 관련된 자원은 더 빨리 해제할 수 있다고 가정하는 방식입니다. 전역 동기화를 최대한 줄이고 쉽게 확장할 수 있을 것으로 기대했지만, 쓰기 장벽을 항상 켜 둬야 해서 컴파일러를 비롯한 여러 프로그램이 크게 느려졌고 결국 채택되지 않았습니다.
+
+그다음에는 비복사 세대별 GC를 구현하려는 시도가 있었습니다. 하지만 이 방식도 쓰기 장벽을 항상 켜 둬야 했고, 개선한 쓰기 장벽도 충분히 빠르지 않았습니다. 게다가 똑똑한 컴파일러 덕분에 수명이 짧은 객체가 이미 스택에 많이 할당되고 있어서, 런타임이 있는 다른 언어의 세대별 GC만큼 효과가 나지 않았습니다. 결국 Go는 세대별 GC 없이 쓰기 장벽을 최소화하는 쪽으로 방향을 잡았습니다.
 
 ### GC 준비
 
@@ -132,9 +134,9 @@ Go의 GC는 Request Oriented Collector를 바탕으로 합니다. 컴파일 단�
 
 ### 객체 마킹
 
-`gcphase`를 `_GCoff`에서 `_GCmark`로 바꿔 마킹 단계를 준비합니다. 이때 모든 고루틴의 쓰기 장벽을 켜고 루트 마킹 작업을 준비하는데, 쓰기 장벽을 켜는 동안 STW가 일어납니다. 이어서 고루틴의 스택을 병렬로 스캔해 관련 객체를 회색으로 표시합니다. 스캔하는 동안 해당 고루틴은 잠시 멈춥니다. 모든 고루틴의 스캔이 끝나면 찾은 회색 객체가 아직 살아 있는지 확인하고, 살아 있으면 검은색으로 표시합니다. 회색 객체를 스캔하는 동안에도 STW가 일어납니다.
+`gcphase`를 `_GCoff`에서 `_GCmark`로 바꿔 마킹 단계를 준비합니다. 이때 모든 고루틴의 쓰기 장벽을 켜고 루트 마킹 작업을 준비하는데, 쓰기 장벽을 켜는 동안 STW가 일어납니다. 이어서 고루틴의 스택을 병렬로 스캔해 관련 객체를 회색으로 표시합니다. 스캔하는 동안 해당 고루틴은 잠시 멈춥니다. 그다음 회색 객체를 하나씩 스캔해 검은색으로 표시하고, 그 객체가 가리키는 다른 객체를 회색으로 표시합니다. 회색 객체를 스캔하는 작업은 애플리케이션과 동시에 진행되므로 STW가 일어나지 않습니다.
 
-그다음 다시 STW를 걸고 `gcphase`를 `_GCmarktermination`으로 바꿉니다. 마킹 단계에서 쓴 워커를 정리하고, Pacer가 다음 GC 주기를 계산합니다. Pacer는 힙 크기가 살아남은 힙 크기의 2배에 이르면 다음 GC를 실행합니다. 이 비율은 `GOGC`로 조정할 수 있습니다.
+마킹이 끝나면 다시 STW를 걸고 `gcphase`를 `_GCmarktermination`으로 바꿉니다. 마킹 단계에서 쓴 워커를 정리하고, Pacer가 다음 GC 주기를 계산합니다. Pacer는 힙 크기가 살아남은 힙 크기의 2배에 이르면 다음 GC를 실행합니다. 이 비율은 `GOGC`로 조정할 수 있습니다.
 
 ### 객체 정리
 
@@ -144,6 +146,6 @@ Go의 GC는 Request Oriented Collector를 바탕으로 합니다. 컴파일 단�
 - [Go](https://github.com/golang/go)
 - [Getting to Go: The Journey of Go's Garbage Collector](https://go.dev/blog/ismmkeynote)
 - [A Guide to the Go Garbage Collector](https://tip.golang.org/doc/gc-guide)
-- [A visual guide to Go Memory Allocator from scratch (Golang)](https://medium.com/%2540ankur_anand/a-visual-guide-to-golang-memory-allocator-from-ground-up-e132258453ed)
+- [A visual guide to Go Memory Allocator from scratch (Golang)](https://medium.com/@ankur_anand/a-visual-guide-to-golang-memory-allocator-from-ground-up-e132258453ed)
 - [Request Oriented Collector (ROC) Algorithm](http://golang.org/s/gctoc)
 - [Go/Golang Memory Management](https://syntaxsugar.tistory.com/entry/Golang-Memory-Management)
