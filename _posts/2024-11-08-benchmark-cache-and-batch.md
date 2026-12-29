@@ -5,17 +5,17 @@ categories: "pattern"
 tags: ["pattern", "ddd", "system"]
 ---
 
-[다단계 캐시를 통해 읽기 성능 높이기](https://siyul-park.github.io/pattern/improving-read-performance-with-multi-level-caching/)에서는 Redis와 인메모리 로컬 캐시를 활용하여 계층형 캐시를 구성하고, 트랜잭션 내 데이터 고립성을 유지하면서 데이터 접근 성능을 향상시키는 방법을 다루었습니다. [배치 처리를 통해 읽기 성능 높이기](https://siyul-park.github.io/pattern/improve-read-performance-with-batch/)에서는 연관된 쿼리를 배치 처리하여 불필요한 I/O를 줄이고, 1+N 문제를 해결함으로써 성능을 개선하는 방법을 설명했습니다.
+앞선 두 글에서 읽기 성능을 높이는 방법을 하나씩 다뤘습니다. [다단계 캐시를 통해 읽기 성능 높이기](https://siyul-park.github.io/pattern/improving-read-performance-with-multi-level-caching/)에서는 Redis와 인메모리 로컬 캐시로 계층형 캐시를 만들고, 트랜잭션 안의 데이터 고립성을 지키면서 데이터 접근을 빠르게 하는 방법을 살펴봤습니다. [배치 처리를 통해 읽기 성능 높이기](https://siyul-park.github.io/pattern/improve-read-performance-with-batch/)에서는 연관된 쿼리를 배치로 묶어 불필요한 I/O를 줄이고 1+N 문제를 풀어 성능을 끌어올리는 방법을 설명했습니다.
 
-이 글에서는 두 가지 성능 개선 방법을 Spring Boot 2, R2DBC, 그리고 MongoDB Reactive 환경에서 구현한 후, 실제 성능 개선 효과를 측정한 결과를 공유합니다.
+그렇다면 실제로는 얼마나 빨라질까요? 이번 글에서는 두 방법을 Spring Boot 2, R2DBC, MongoDB Reactive 환경에서 구현하고, 성능이 실제로 얼마나 좋아졌는지 측정한 결과를 공유합니다.
 
-전체 코드는 [spring-webflux-multi-module-boilerplate](https://github.com/siyul-park/spring-webflux-multi-module-boilerplate)에서 확인할 수 있습니다.
+전체 코드는 [spring-webflux-multi-module-boilerplate](https://github.com/siyul-park/spring-webflux-multi-module-boilerplate)에서 볼 수 있습니다.
 
-> 이 글은 2022년에 작업한 프로젝트를 기반으로 작성되었습니다. 최신 환경과 차이가 있을 수 있습니다.
+> 이 글은 2022년에 작업한 프로젝트를 바탕으로 썼습니다. 최신 환경과는 다를 수 있습니다.
 
 ## 계층형 캐시를 통한 읽기 성능 개선
 
-먼저 여러 데이터 소스를 공통 인터페이스로 간편하게 제어하고, Kotlin의 Coroutine 환경에서 효율적으로 사용할 수 있도록 `Repository` 인터페이스를 정의합니다. 이 인터페이스는 데이터베이스와의 CRUD 연산을 비동기적으로 처리하며 기본적인 CRUD 기능을 제공합니다.
+먼저 `Repository` 인터페이스를 정의합니다. 여러 데이터 소스를 같은 인터페이스로 간편하게 다루고, Kotlin Coroutine 환경에서 효율적으로 쓰기 위해서입니다. 이 인터페이스는 기본적인 CRUD 기능을 제공하고, 데이터베이스와의 CRUD 연산을 비동기로 처리합니다.
 
 ```kotlin
 interface Repository<T : Any, ID : Any> {
@@ -30,7 +30,7 @@ interface Repository<T : Any, ID : Any> {
 }
 ```
 
-복잡한 조건을 바탕으로 데이터를 조회하거나 여러 데이터를 한 번에 업데이트하는 기능을 구현하기 위해 `QueryableRepository` 인터페이스를 확장합니다. 이를 통해 더 유연한 데이터 처리 작업이 가능합니다.
+복잡한 조건으로 데이터를 조회하거나 여러 데이터를 한 번에 업데이트하려면 기능이 더 필요합니다. 그래서 `QueryableRepository` 인터페이스로 확장해, 데이터를 더 유연하게 다룰 수 있게 합니다.
 
 ```kotlin
 sealed class Criteria {
@@ -46,7 +46,7 @@ interface QueryableRepository<T : Any, ID : Any> : Repository<T, ID> {
 }
 ```
 
-위에서 정의한 `QueryableRepository`는 R2DBC와 MongoDB에 각각 구현되어, 각 데이터 소스에 맞는 비동기 조회 및 저장 작업을 처리합니다.
+이 `QueryableRepository`를 R2DBC와 MongoDB에 각각 구현해, 데이터 소스마다 맞는 방식으로 비동기 조회와 저장을 처리합니다.
 
 ```kotlin
 class R2DBCQueryableRepository<T : Any, ID : Any> : QueryableRepository<T, ID> {
@@ -58,7 +58,7 @@ class MongoDBQueryableRepository<T : Any, ID : Any> : QueryableRepository<T, ID>
 }
 ```
 
-계층형 캐시를 효과적으로 구성하기 위해 키-값 기반의 멀티 인덱스를 지원하는 캐시 저장소 인터페이스를 정의합니다.
+계층형 캐시를 제대로 구성하려면 키-값 기반 멀티 인덱스를 지원하는 캐시 저장소가 필요합니다. 그 인터페이스를 정의합니다.
 
 ```kotlin
 interface Storage<ID : Any, T : Any> {
@@ -88,7 +88,7 @@ interface Storage<ID : Any, T : Any> {
 }
 ```
 
-이 인터페이스는 Redis와 로컬 인메모리를 사용하여 구현됩니다.
+이 인터페이스는 Redis와 로컬 인메모리로 구현합니다.
 
 ```kotlin
 class InMemoryStorage<ID : Any, T : Any> : Storage<ID, T> {
@@ -100,7 +100,7 @@ class RedisStorage<ID : Any, T : Any> : Storage<ID, T> {
 }
 ```
 
-캐시를 여러 계층으로 관리하기 위한 `NestedStorage` 인터페이스를 정의합니다. 트랜잭션을 통해 자식 캐시와 부모 캐시를 분리하여 처리하고, 트랜잭션 종료 후 자식 캐시의 내용을 부모 캐시로 병합합니다.
+캐시를 여러 계층으로 관리하기 위해 `NestedStorage` 인터페이스를 정의합니다. 트랜잭션 단위로 자식 캐시를 부모 캐시와 분리해서 다루고, 트랜잭션이 끝나면 자식 캐시의 내용을 부모 캐시에 병합합니다.
 
 ```kotlin
 interface NestedStorage<ID : Any, T : Any> : Storage<ID, T> {
@@ -114,7 +114,7 @@ interface NestedStorage<ID : Any, T : Any> : Storage<ID, T> {
 }
 ```
 
-이제 `TransactionSynchronization`을 상속하여 트랜잭션이 시작되면 캐시를 분기시키고, 트랜잭션이 커밋되면 자식 캐시를 부모 캐시로 병합하여 최종적으로 일관성 있는 데이터를 유지할 수 있게 합니다.
+이제 `TransactionSynchronization`을 상속해 트랜잭션이 시작되면 캐시를 분기하고, 커밋되면 자식 캐시를 부모 캐시에 병합합니다. 이렇게 해서 최종적으로 데이터의 일관성을 지킵니다.
 
 ```kotlin
 class TransactionalStorageProvider<S : NestedStorage<S>> {
@@ -181,7 +181,7 @@ class CacheTransactionSynchronization<S : NestedStorage<S>> : TransactionSynchro
 }
 ```
 
-이 캐시 저장소를 사용하여 레포지토리에 캐시 기능을 추가할 수 있습니다.
+이 캐시 저장소를 쓰면 레포지토리에 캐시 기능을 붙일 수 있습니다.
 
 ```kotlin
 class SimpleCachedRepository<T : Any, ID : Any>(/* ... */) : Repository<T, ID> {
@@ -224,7 +224,7 @@ class SimpleCachedRepository<T : Any, ID : Any>(/* ... */) : Repository<T, ID> {
 }
 ```
 
-더 복잡한 조회를 실행할 경우, 키-값 인덱싱된 조건이 있는지 확인하고, 해당 값으로 캐시에서 객체를 우선 탐색합니다.
+더 복잡한 조회를 할 때는 조건 중에 키-값으로 인덱싱된 것이 있는지 확인하고, 있으면 그 값으로 캐시에서 먼저 객체를 찾습니다.
 
 ```kotlin
 class CachedQueryableRepository<T : Any, ID : Any>(/* ... */) : Repository<T, ID> {
@@ -286,9 +286,9 @@ class CachedQueryableRepository<T : Any, ID : Any>(/* ... */) : Repository<T, ID
 
 ## 배치 처리
 
-배치 처리는 동일한 트랜잭션 내에서 관련된 여러 쿼리를 효율적으로 처리하기 위해, 실행할 쿼리를 미리 수집하는 과정이 필요합니다. 이때, 수집된 여러 쿼리를 관리하는 객체를 **컨텍스트**라고 합니다.
+같은 트랜잭션 안에서 관련된 여러 쿼리를 효율적으로 처리하려면, 실행할 쿼리를 먼저 모아 두어야 합니다. 이렇게 모은 쿼리들을 관리하는 객체를 **컨텍스트**라고 부릅니다.
 
-각 레포지토리는 독립적인 컨텍스트를 가지며, 동일한 레포지토리에서 실행되는 쿼리들은 동일한 컨텍스트 내에서 묶입니다.
+레포지토리마다 독립된 컨텍스트를 가지고, 같은 레포지토리에서 실행되는 쿼리는 같은 컨텍스트로 묶입니다.
 
 ```kotlin
 class FetchContext {
@@ -322,7 +322,7 @@ class AggregateContext<T : Any>(
 }
 ```
 
-`join` 메서드를 통해 `QueryAggregator`에 실행할 쿼리를 등록하고, 실제 쿼리 실행을 위임하게 됩니다.
+`join` 메서드는 실행할 쿼리를 `QueryAggregator`에 등록하고, 실제 쿼리 실행은 `QueryAggregator`에 맡깁니다.
 
 ```kotlin
 class QueryFetcher<T : Any>(
@@ -347,7 +347,7 @@ class QueryFetcher<T : Any>(
 }
 ```
 
-`QueryAggregator`는 수집된 쿼리들을 하나로 묶어 배치 처리하고, 그 결과를 저장합니다. 이후, 결과를 개별 쿼리별로 적합하게 분배하여 일관성을 유지합니다.
+`QueryAggregator`는 모인 쿼리를 하나로 묶어 배치로 처리하고, 그 결과를 저장해 둡니다. 그런 다음 결과를 각 쿼리에 맞게 나눠 주어 일관성을 유지합니다.
 
 ```kotlin
 class QueryAggregator<T : Any>(/* ... */) {
@@ -466,15 +466,15 @@ class QueryAggregator<T : Any>(/* ... */) {
 
 ## 성능 측정
 
-본 성능 측정은 200명의 가상 사용자가 동시에 시스템을 사용하는 상황을 가정하여, 2019년 MacBook Pro 16인치 i9 16GB 환경에서 모든 의존성 패키지를 단일 머신에서 실행한 결과입니다.
+가상 사용자 200명이 동시에 시스템을 쓰는 상황을 가정했습니다. 측정 환경은 2019년형 MacBook Pro 16인치(i9, 16GB)이고, 모든 의존성 패키지를 한 머신에서 함께 실행했습니다.
 
-테스트는 제한된 시간 내에 순차적으로 진행되었으며, 이로 인해 스로틀링 현상이 발생할 수 있어 일부 결과에는 노이즈가 포함될 가능성이 있습니다.
+테스트는 정해진 시간 안에 차례로 진행했습니다. 그래서 스로틀링이 생겼을 수 있고, 일부 결과에는 노이즈가 섞였을 가능성이 있습니다.
 
-계층형 캐시를 적용한 결과, `GET /clients/{client_id}`의 TPS는 236에서 1,968로 734% 향상되었으며, 배치 처리를 통해 `GET /users`의 TPS는 96에서 125로 23% 개선되었습니다.
+결과부터 말하면, 배치 처리만 적용했을 때 236이던 `GET /clients/{client_id}`의 TPS가 계층형 캐시까지 더하자 1,968로 734% 올랐습니다. 계층형 캐시만 적용했을 때 96이던 `GET /users`의 TPS는 배치 처리까지 더하자 125로 약 30% 좋아졌습니다.
 
 ### 디폴트
 
-| Method | Endpoint                   | TPS    | Avgage | p(50)  | p(90)  | p(95)  |
+| Method | Endpoint                   | TPS    | Average | p(50)  | p(90)  | p(95)  |
 |--------|-----------------------------|--------|--------|--------|--------|--------|
 | GET    | /self                       | 556.29 | 329.36 ms | 212.54 ms | 762.31 ms | 971.68 ms |
 | GET    | /clients                    | 13.48  | 7.72 s     | 7.96 s   | 10.44 s   | 10.81 s   |
@@ -488,7 +488,7 @@ class QueryAggregator<T : Any>(/* ... */) {
 
 ### 계층형 캐시
 
-| Method | Endpoint                   | TPS     | Avgage   | p(50)   | p(90)   | p(95)   |
+| Method | Endpoint                   | TPS     | Average   | p(50)   | p(90)   | p(95)   |
 |--------|-----------------------------|---------|----------|---------|---------|---------|
 | GET    | /self                       | 1013.03 | 77.16 ms | 34.48 ms | 200.63 ms | 294.13 ms |
 | GET    | /clients                    | 31.54   | 4.51 s   | 4.93 s   | 9.56 s    | 10.25 s   |
@@ -502,7 +502,7 @@ class QueryAggregator<T : Any>(/* ... */) {
 
 ### 배치 처리
 
-| Method | Endpoint                   | TPS     | Avgage   | p(50)   | p(90)   | p(95)   |
+| Method | Endpoint                   | TPS     | Average   | p(50)   | p(90)   | p(95)   |
 |--------|-----------------------------|---------|----------|---------|---------|---------|
 | GET    | /self                       | 465.04  | 389.79 ms| 237.6 ms | 956.59 ms | 1.2 s   |
 | GET    | /clients                    | 16.90   | 6.8 s    | 6.83 s   | 9.97 s    | 10.44 s |
@@ -516,7 +516,7 @@ class QueryAggregator<T : Any>(/* ... */) {
 
 ### 계층형 캐시와 배치 처리
 
-| Method | Endpoint                   | TPS     | Avgage   | p(50)   | p(90)   | p(95)   |
+| Method | Endpoint                   | TPS     | Average   | p(50)   | p(90)   | p(95)   |
 |--------|-----------------------------|---------|----------|---------|---------|---------|
 | GET    | /self                        | 1041.11 | 85.56 ms | 36.04 ms| 225.25 ms| 362.71 ms|
 | GET    | /clients                     | 83.47   | 1.34 s   | 1.01 s  | 3.02 s   | 4.07 s  |

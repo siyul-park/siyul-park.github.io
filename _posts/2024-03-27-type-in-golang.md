@@ -5,11 +5,11 @@ categories: "system"
 tags: ["system", "memory", "golang"]
 ---
 
-리플렉션은 런타임 시점에 객체의 타입 정보에 접근하여 객체를 유연하게 처리할 수 있도록 해줍니다. 이를 위해서는 런타임에서 객체의 메타 정보에 접근할 수 있어야 합니다.
+리플렉션을 쓰면 런타임에 객체의 타입 정보를 읽어 객체를 유연하게 다룰 수 있습니다. 그러려면 런타임이 객체의 메타 정보에 접근할 수 있어야 합니다. 그렇다면 Go에서 이 타입 정보는 어디에 저장되어 있을까요?
 
-`reflect` 패키지의 `TypeOf` 함수는 객체의 참조를 `unsafe.Pointer`로 변환한 후, 객체의 헤더를 나타내는 `*emptyInterface`로 형변환합니다. 이 `emptyInterface`는 원시 타입을 나타내는 `abi.Type`와 객체의 시작 주소를 나타내는 `unsafe.Pointer`를 가지고 있습니다. 
+`reflect` 패키지의 `TypeOf` 함수부터 보겠습니다. 이 함수는 객체의 참조를 `unsafe.Pointer`로 바꾼 뒤, 객체의 헤더를 나타내는 `*emptyInterface`로 형변환합니다. `emptyInterface`에는 원시 타입을 나타내는 `abi.Type`과 객체의 시작 주소를 나타내는 `unsafe.Pointer`가 들어 있습니다.
 
-`unsafe.Pointer`를 `*emptyInterface`로 변환할 때 두 타입이 동일한 메모리 레이아웃을 사용해야 하므로, `unsafe.Pointer`는 객체의 주소와 함께 타입의 주소도 가지고 있어야 합니다.
+`unsafe.Pointer`를 `*emptyInterface`로 변환하려면 두 타입의 메모리 레이아웃이 같아야 합니다. 따라서 `unsafe.Pointer`는 객체의 주소뿐 아니라 타입의 주소도 함께 가지고 있어야 합니다.
 
 ```go
 // emptyInterface is the header for an interface{} value.
@@ -28,7 +28,7 @@ func TypeOf(i any) Type {
 }
 ```
 
-타입은 `abi.Type` 구조체를 통해 표현됩니다. 이 구조체에는 객체의 크기, 포인터를 포함한 바이트 수, 해시 값, 추가 타입 정보 플래그 등이 저장됩니다.
+타입은 `abi.Type` 구조체로 표현됩니다. 여기에는 객체의 크기, 포인터를 담을 수 있는 바이트 수, 해시 값, 추가 타입 정보 플래그 같은 값이 저장됩니다.
 
 ```go
 // Type is the runtime representation of a Go type.
@@ -60,7 +60,7 @@ type Type struct {
 }
 ```
 
-이러한 메타 정보는 객체의 크기에 따라 다르게 저장됩니다. 작은 객체들은 `mheap`의 비트맵에, 중간 크기의 객체들은 객체의 값 앞에, 큰 객체들은 타입별로 독립적인 `mspan`을 사용하므로 각각의 `mspan`에 저장됩니다.
+이 메타 정보가 저장되는 위치는 객체의 크기에 따라 달라집니다. 작은 객체는 `mheap`의 비트맵에, 중간 크기 객체는 객체의 값 바로 앞에 저장됩니다. 큰 객체는 타입별로 독립적인 `mspan`을 쓰기 때문에 각자의 `mspan`에 저장됩니다.
 
 ```go
 func mallocgc(size uintptr, typ *_type, needzero bool) unsafe.Pointer {
@@ -210,7 +210,7 @@ func heapSetType(x, dataSize uintptr, typ *_type, header **_type, span *mspan) (
 }
 ```
 
-객체의 참조를 `unsafe.Pointer`로 변환할 때 런타임은 객체의 값의 주소와 함께 객체의 타입 정보도 찾아 변환합니다. 이를 통해 런타임에서 객체의 타입 정보에 접근할 수 있게 됩니다.
+객체의 참조를 `unsafe.Pointer`로 변환할 때, 런타임은 객체 값의 주소와 함께 객체의 타입 정보도 찾아서 변환합니다. 런타임에서 객체의 타입 정보에 접근할 수 있는 것은 이 덕분입니다.
 
 ```go
 // Pointer represents a pointer to an arbitrary type. There are four special operations
