@@ -30,7 +30,7 @@ interface Repository<T : Any, ID : Any> {
 }
 ```
 
-복잡한 조건으로 데이터를 조회하거나 여러 데이터를 한 번에 업데이트하려면 기능이 더 필요합니다. 그래서 `Repository`를 확장해 `QueryableRepository` 인터페이스를 만듭니다.
+복잡한 조건으로 데이터를 조회하거나 여러 데이터를 한 번에 업데이트하려면 기능이 더 필요합니다. 그래서 `Repository`를 `QueryableRepository` 인터페이스로 확장해, 데이터를 더 유연하게 다룰 수 있게 합니다.
 
 ```kotlin
 sealed class Criteria {

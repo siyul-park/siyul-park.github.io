@@ -210,7 +210,7 @@ func heapSetType(x, dataSize uintptr, typ *_type, header **_type, span *mspan) (
 }
 ```
 
-객체의 참조를 `unsafe.Pointer`로 변환할 때, 런타임은 객체 값의 주소와 함께 객체의 타입 정보도 찾습니다. 덕분에 런타임에 객체의 타입 정보에 접근할 수 있습니다.
+객체의 참조를 `unsafe.Pointer`로 변환할 때, 런타임은 객체 값의 주소와 함께 객체의 타입 정보도 찾아서 변환합니다. 덕분에 런타임에 객체의 타입 정보에 접근할 수 있습니다.
 
 ```go
 // Pointer represents a pointer to an arbitrary type. There are four special operations
