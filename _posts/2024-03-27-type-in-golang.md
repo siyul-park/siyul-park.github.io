@@ -28,6 +28,21 @@ func TypeOf(i any) Type {
 }
 ```
 
+`unsafe.Pointer`는 이 인터페이스 값을 `emptyInterface`로 읽을 수 있게 해 줄 뿐입니다. `unsafe` 패키지의 문서도 `Pointer`를 임의의 타입을 가리키는 포인터라고 설명합니다.
+
+```go
+// Pointer represents a pointer to an arbitrary type. There are four special operations
+// available for type Pointer that are not available for other types:
+//   - A pointer value of any type can be converted to a Pointer.
+//   - A Pointer can be converted to a pointer value of any type.
+//   - A uintptr can be converted to a Pointer.
+//   - A Pointer can be converted to a uintptr.
+// ...
+type Pointer *ArbitraryType
+```
+
+인터페이스 값에 담긴 타입의 주소는 값을 `any`로 변환할 때 들어갑니다. 컴파일러는 변환할 값의 타입을 이미 알고 있으므로, 값을 가리키는 주소와 함께 `abi.Type`의 주소를 넣어 둡니다. 덕분에 런타임에 객체의 타입 정보에 접근할 수 있습니다.
+
 Go는 타입을 `abi.Type` 구조체로 표현합니다. 이 구조체에는 객체의 크기, 포인터를 담을 수 있는 바이트 수, 해시 값, 추가 타입 정보를 나타내는 플래그 같은 값이 저장됩니다.
 
 ```go
@@ -62,7 +77,7 @@ type Type struct {
 
 컴파일러가 만든 `abi.Type`은 실행 파일의 읽기 전용 영역에 저장되고, 같은 타입의 값을 담은 `any` 값은 모두 같은 `abi.Type`을 가리킵니다.
 
-그런데 인터페이스 값이 없어도, 포인터를 가진 객체가 힙에 할당되면 타입에서 얻은 메타 정보가 따로 저장됩니다. 가비지 컬렉터는 객체의 주소로 이 정보를 찾아 객체 안의 어디에 포인터가 있는지 알아냅니다. 다만 이 정보도 `unsafe.Pointer` 안이 아니라 힙 쪽에 저장되고, `reflect.TypeOf`는 이 정보를 읽지 않습니다.
+그런데 인터페이스 값이 없어도, 포인터를 가진 객체가 힙에 할당되면 타입에서 얻은 메타 정보가 따로 저장됩니다. 가비지 컬렉터는 객체의 주소로 이 정보를 찾아 객체 안의 어디에 포인터가 있는지 알아냅니다.
 
 이 메타 정보가 저장되는 위치는 객체의 크기에 따라 달라집니다. 작은 객체는 객체가 속한 `mspan`이 관리하는 메모리 끝의 비트맵에 어느 워드가 포인터인지만 기록하고, 중간 크기 객체는 객체의 값 바로 앞에 `abi.Type`의 주소를 저장합니다. 큰 객체는 객체마다 독립적인 `mspan`을 쓰기 때문에, `abi.Type`의 주소도 각자의 `mspan`에 저장됩니다. 포인터가 없는 객체에는 이런 정보를 남기지 않습니다.
 
@@ -214,18 +229,7 @@ func heapSetType(x, dataSize uintptr, typ *_type, header **_type, span *mspan) (
 }
 ```
 
-반면 `reflect.TypeOf`가 읽는 타입의 주소는 값을 `any`로 변환할 때 인터페이스 값에 담깁니다. 컴파일러는 변환할 값의 타입을 이미 알고 있으므로, 값을 가리키는 주소와 함께 `abi.Type`의 주소를 넣어 둡니다. 덕분에 런타임에 객체의 타입 정보에 접근할 수 있습니다. `unsafe.Pointer`는 이 인터페이스 값을 `emptyInterface`로 읽을 수 있게 해 줄 뿐입니다. `unsafe` 패키지의 문서도 `Pointer`를 임의의 타입을 가리키는 포인터라고 설명합니다.
-
-```go
-// Pointer represents a pointer to an arbitrary type. There are four special operations
-// available for type Pointer that are not available for other types:
-//   - A pointer value of any type can be converted to a Pointer.
-//   - A Pointer can be converted to a pointer value of any type.
-//   - A uintptr can be converted to a Pointer.
-//   - A Pointer can be converted to a uintptr.
-// ...
-type Pointer *ArbitraryType
-```
+가비지 컬렉터가 쓰는 이 메타 정보도 `unsafe.Pointer` 안이 아니라 힙 쪽에 저장되고, `reflect.TypeOf`는 이 정보를 읽지 않습니다. 리플렉션이 읽는 타입 정보는 인터페이스 값에 담긴 주소가 가리키는 `abi.Type`에 있으며, 컴파일러가 만든 `abi.Type`은 실행 파일의 읽기 전용 영역에 저장됩니다.
 
 ## 참고 자료
 - [Go](https://github.com/golang/go)

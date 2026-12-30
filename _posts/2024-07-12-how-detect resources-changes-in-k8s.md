@@ -9,9 +9,7 @@ tags: ["infrastructure", "kubernetes"]
 
 리소스를 수정하면 변경 사항이 쿠버네티스 API 서버를 거쳐 `etcd`에 저장됩니다. `etcd`는 쿠버네티스 클러스터 전체의 상태를 저장하는 분산 키-값 저장소입니다. 바뀐 상태는 각 노드로 전달되고, `kubelet`은 이 정보를 바탕으로 컨테이너를 알맞게 관리하고 실행합니다.
 
-컨트롤러가 리소스의 변경을 감지할 수 있는 것은 쿠버네티스 API 서버와 연결을 계속 유지하기 때문입니다.
-
-컨트롤러는 API 서버에 `Watch` 요청을 보내 특정 리소스의 변경을 실시간으로 감시합니다. API 서버는 그 리소스가 바뀔 때마다 변경 이벤트를 컨트롤러에 스트리밍으로 보내 줍니다.
+컨트롤러가 리소스의 변경을 감지할 수 있는 것은 쿠버네티스 API 서버와 연결을 계속 유지하기 때문입니다. 컨트롤러는 API 서버에 `Watch` 요청을 보내 특정 리소스의 변경을 실시간으로 감시합니다. API 서버는 그 리소스가 바뀔 때마다 변경 이벤트를 컨트롤러에 스트리밍으로 보내 줍니다.
 
 ```plaintext
 GET /api/v1/namespaces/test/pods?watch=1&resourceVersion=10245
@@ -29,6 +27,8 @@ Content-Type: application/json
   "object": {"kind": "Pod", "apiVersion": "v1", "metadata": {"resourceVersion": "11020", ...}, ...}
 }
 ```
+
+`kubectl`에서도 `--watch` 옵션으로 리소스의 변경을 계속 지켜볼 수 있습니다.
 
 ```sh
 kubectl get pods --watch
