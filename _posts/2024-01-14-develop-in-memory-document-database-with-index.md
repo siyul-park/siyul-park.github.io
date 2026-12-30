@@ -336,12 +336,14 @@ func (s *Section) Scan(name string, min, max primitive.Value) (*Sector, bool) {
 			index: s.indexes[i],
 			mu:    &s.mu,
 		}
-		return sector.Scan(constraint.Keys[0], min, max)
+		return sector.scan(min, max)
 	}
 
 	return nil, false
 }
 ```
+
+`sync.RWMutex`의 읽기 잠금을 잡은 채 다시 잡으면, 그 사이에 쓰기 잠금을 기다리는 고루틴이 있을 때 교착 상태에 빠집니다. 그래서 잠금은 밖에서 부르는 메서드에서 한 번만 잡고, 실제 탐색은 잠금을 잡지 않는 `scan`에서 합니다.
 
 ```go
 func (s *Sector) Scan(key string, min, max primitive.Value) (*Sector, bool) {
@@ -352,6 +354,10 @@ func (s *Sector) Scan(key string, min, max primitive.Value) (*Sector, bool) {
 		return nil, false
 	}
 
+	return s.scan(min, max)
+}
+
+func (s *Sector) scan(min, max primitive.Value) (*Sector, bool) {
 	index := treemap.NewWith(comparator)
 
 	s.index.Each(func(key, value any) {
@@ -384,7 +390,7 @@ func (s *Sector) Scan(key string, min, max primitive.Value) (*Sector, bool) {
 최솟값과 최댓값이 같다면 인덱스 풀 스캔 대신 O(log(K))인 인덱스 유니크 스캔을 써서 결과를 더 빨리 찾도록 개선할 수 있습니다. 
 
 ```go
-func (s *Sector) Scan(key string, min, max primitive.Value) (*Sector, bool) {
+func (s *Sector) scan(min, max primitive.Value) (*Sector, bool) {
 	// ...
 
 	if min != nil && max != nil && primitive.Compare(min, max) == 0 {
@@ -416,7 +422,7 @@ func (s *Sector) Range(f func(doc *primitive.Map) bool) {
 
 	sector := s
 	for len(sector.keys) > 0 {
-		sector, _ = sector.Scan(sector.keys[0], nil, nil)
+		sector, _ = sector.scan(nil, nil)
 	}
 
 	for iterator := sector.index.Iterator(); iterator.Next(); {
@@ -595,7 +601,7 @@ func (c *Collection) FindMany(_ context.Context, filter *database.Filter, opts .
 }
 ```
 
-이렇게 만든 인덱스를 쓰면 쓰지 않을 때보다 200배 빠릅니다. 벤치마크에는 문서 1000개가 저장된 `Collection`을 썼습니다.
+이렇게 만든 인덱스를 쓰면 쓰지 않을 때보다 약 200배 빠릅니다. 벤치마크에는 문서 1000개가 저장된 `Collection`을 썼습니다.
 
 ```go
 BenchmarkCollection_FindOne/With_Index-4                  426932              3373 ns/op             416 B/op         15 allocs/op

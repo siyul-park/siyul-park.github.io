@@ -83,7 +83,7 @@ tags: ["management", "agile", "legacy", "migration"]
 
 그다음에는 새 서비스가 충분한 양의 요청을 실제로 처리하게 해서, 여러 특성을 고려하며 검증합니다. 두 서비스 사이에는 분명 차이가 있을 테니, 이 단계에서 운영에 필요한 정보를 많이 얻을 수 있습니다. 이어서 새 서비스로 보내는 트래픽을 조금씩 늘려 가며 기존 서비스의 기능을 완전히 대체합니다. 모든 요청을 새 서비스가 문제없이 처리한다는 확신이 들면, 그때 기존 서비스의 기능을 안전하게 제거할 수 있습니다.
 
-이 과정에서 트래픽을 제어하고 사용자 요청을 모을 때는 API Gateway를 씁니다. [AWS API Gateway](https://aws.amazon.com/ko/api-gateway), [AWS Lambda](https://aws.amazon.com/ko/lambda/), [NGINX Plus](https://nginxstore.com/store/products/nginx-plus/), [Uniflow](https://github.com/siyul-park/uniflow) 같은 서비스를 쓰거나, 직접 만들어 쓸 수도 있습니다.
+이 과정에서 트래픽을 제어하고 사용자 요청을 모을 때는 API Gateway를 씁니다. [AWS API Gateway](https://aws.amazon.com/ko/api-gateway)와 [AWS Lambda](https://aws.amazon.com/ko/lambda/)의 조합, [NGINX Plus](https://nginxstore.com/store/products/nginx-plus/), [Uniflow](https://github.com/siyul-park/uniflow) 같은 서비스를 쓰거나, 직접 만들어 쓸 수도 있습니다.
 
 ## 참고 자료
 

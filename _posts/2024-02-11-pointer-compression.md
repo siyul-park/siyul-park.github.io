@@ -11,7 +11,7 @@ tags: ["system", "memory", "java", "javascript"]
 
 ### HotSpot JVM에서의 포인터 압축
 
-HotSpot JVM은 객체의 헤더 정보를 OOP(Ordinary Object Pointers)로 나타냅니다. OOP에는 두 가지 정보가 들어 있습니다. 하나는 Biased Locking, Identity Hash Code, GC 등에 쓰는 `Mark Word`이고, 다른 하나는 클래스 메타데이터를 가리키는 포인터인 `Klass`입니다. `Klass`는 Java 7 이전에는 Permanent Generation을, Java 8부터는 Metaspace를 가리킵니다.
+HotSpot JVM은 객체를 가리키는 포인터를 OOP(Ordinary Object Pointers)라고 부릅니다. OOP가 가리키는 객체의 헤더에는 두 가지 정보가 들어 있습니다. 하나는 Biased Locking, Identity Hash Code, GC 등에 쓰는 `Mark Word`이고, 다른 하나는 클래스 메타데이터를 가리키는 포인터인 `Klass`입니다. `Klass`는 Java 7 이전에는 Permanent Generation을, Java 8부터는 Metaspace를 가리킵니다.
 
 ```c++
 class oopDesc {
@@ -53,12 +53,12 @@ class markWord {
 +-----------+----------------------+----------+-------+---------------+--------+
 ```
 
-- identity_hashcode: 객체의 해시값입니다. 객체가 생성될 때 System.identityHashCode(obj)가 호출되어 이 값이 정해집니다.
+- identity_hashcode: 객체의 해시값입니다. 객체를 생성할 때는 비어 있다가, System.identityHashCode(obj) 등으로 해시값을 처음 요청할 때 정해집니다.
 - age: 객체가 GC에서 얼마나 오래 살아남았는지를 나타냅니다.
 - biased_lock: biased locking을 쓸 수 있는지를 나타냅니다. biased locking은 한 스레드만 자원을 잠그려 할 때 OS 잠금보다 가볍게 쓸 수 있는 잠금 방식입니다. JDK 15에서 [Deprecated](https://openjdk.org/jeps/374)되었습니다.
 - lock: 잠금 정보를 저장합니다.
 
-Instance OOP는 객체 인스턴스를 나타내는 OOP입니다. `Mark Word`와 `Klass`를 담은 헤더, 객체를 정렬하기 위한 32비트 패딩, 인스턴스 필드를 가리키는 참조로 이루어져 있습니다.
+Instance OOP는 객체 인스턴스를 가리키는 OOP입니다. 이 OOP가 가리키는 객체는 `Mark Word`와 `Klass`를 담은 헤더, 인스턴스 필드, 그리고 객체를 정렬하는 데 필요한 패딩으로 이루어져 있습니다.
 
 ```c++
 class instanceOopDesc : public oopDesc {
@@ -78,9 +78,9 @@ class instanceOopDesc : public oopDesc {
 
 64비트 아키텍처에서는 객체 참조 하나가 32비트 아키텍처보다 두 배의 공간을 차지합니다. 그만큼 메모리를 더 쓰게 되고, 쓸 수 있는 공간이 빨리 바닥나 GC도 더 자주 일어납니다. 그래서 JVM은 객체 포인터를 압축해 메모리를 아낍니다. 이렇게 하면 32비트 참조로도 4GB가 넘는 Heap 공간을 쓸 수 있습니다.
 
-객체 참조는 32비트 패딩 뒤에 놓입니다. Heap의 시작 지점이 32비트로 정렬되어 있다면, 객체를 가리키는 포인터의 마지막 3비트는 항상 0이므로 Heap에 저장할 필요가 없습니다. 여기서 포인터가 주소 대신 오프셋을 나타내도록 바꾸면, 64비트 참조 없이도 최대 32GB(2^32+3 = 2^35 = 32GB)까지 쓸 수 있습니다. 이 최적화를 Zero-Based Compressed OOPs라고 부릅니다. JVM은 객체를 찾을 때 포인터를 왼쪽으로 3비트 시프트하고, Heap에서 포인터를 로드할 때는 오른쪽으로 3비트 시프트해 앞서 붙인 0을 지웁니다. 이렇게 만든 포인터는 Heap의 시작 지점부터 32비트 단위로 센 오프셋을 나타냅니다.
+객체는 기본적으로 8바이트 단위로 정렬됩니다. 그래서 객체를 가리키는 포인터의 마지막 3비트는 항상 0이므로 Heap에 저장할 필요가 없습니다. 여기서 포인터가 주소 대신 오프셋을 나타내도록 바꾸면, 64비트 참조 없이도 최대 32GB(2^(32+3) = 2^35 = 32GB)까지 쓸 수 있습니다. Heap이 32GB보다 낮은 주소에 놓여 오프셋의 기준이 되는 베이스 주소를 0으로 둘 수 있을 때, 이 최적화를 Zero-Based Compressed OOPs라고 부릅니다. 이 방식에서 JVM은 객체를 찾을 때 포인터를 왼쪽으로 3비트 시프트하고, Heap에 포인터를 저장할 때는 오른쪽으로 3비트 시프트해 마지막의 0을 지웁니다. 이렇게 만든 포인터는 베이스 주소부터 8바이트 단위로 센 오프셋을 나타냅니다.
 
-다만 메모리 단편화 같은 이유로 Heap의 시작 지점이 32비트로 정렬되지 않으면, 시프트 연산만으로는 원래 주소를 구할 수 없습니다. 이때는 Heap 시작 지점의 마지막 3비트를 더하는 과정이 추가로 필요하고, 그만큼 성능이 떨어집니다.
+다만 낮은 주소에 빈 공간이 모자라 Heap을 32GB보다 낮은 주소에 두지 못하면, 시프트 연산만으로는 원래 주소를 구할 수 없습니다. 이때는 Heap의 베이스 주소를 더하는 과정이 추가로 필요하고, 그만큼 성능이 떨어집니다.
 
 클래스 메타데이터를 가리키는 `Klass`도 객체 참조처럼 압축할 수 있습니다. 이를 Compressed Class Pointer라고 합니다. 이렇게 하면 64비트 아키텍처에서 객체 헤더를 64비트 `Mark Word`와 32비트 `Klass`, 합쳐서 96비트로 줄일 수 있습니다.
 
@@ -102,7 +102,7 @@ Pointer:                |_____address_____w1|
 Smi:                    |___int31_value____0|
 ```
 
-Smi는 부호 비트를 포함해 31비트 페이로드를 담을 수 있습니다. 포인터에서는 30비트를 Heap 객체 주소로 쓸 수 있습니다. `WORD` 정렬 때문에 할당 단위가 4바이트이므로, 주소로 가리킬 수 있는 공간은 4GB(2^30+2)입니다.
+Smi는 부호 비트를 포함해 31비트 페이로드를 담을 수 있습니다. 포인터에서는 30비트를 Heap 객체 주소로 쓸 수 있습니다. `WORD` 정렬 때문에 할당 단위가 4바이트이므로, 주소로 가리킬 수 있는 공간은 4GB(2^(30+2))입니다.
 
 64비트 아키텍처에서는 Smi 값에 32비트를 쓸 수 있습니다.
 
