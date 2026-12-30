@@ -77,13 +77,13 @@ tags: ["management", "agile", "legacy", "migration"]
 
 새 서비스가 안정적인지 확인하려면 기존 서비스와 기능을 비교하며 충분히 테스트해야 합니다.
 
+이렇게 검증하고 새 서비스로 전환하는 과정에서 트래픽을 제어하고 사용자 요청을 모을 때는 API Gateway를 씁니다. [AWS API Gateway](https://aws.amazon.com/ko/api-gateway)와 [AWS Lambda](https://aws.amazon.com/ko/lambda/)의 조합, [NGINX Plus](https://nginxstore.com/store/products/nginx-plus/), [Uniflow](https://github.com/siyul-park/uniflow) 같은 서비스를 쓰거나, 직접 만들어 쓸 수도 있습니다.
+
 기능을 개발하는 동안에는 기존 서비스로 들어오는 사용자 요청을 모아 실제 데이터 분포와 비슷한 테스트 데이터를 만들고, 이 데이터로 새 서비스가 제대로 동작하는지 확인합니다.
 
 개발이 끝난 뒤에는 데이터를 한꺼번에 모으는 대신, 들어오는 요청을 실시간으로 새 서비스에도 보내 결과를 비교합니다. 이렇게 차이를 찾아내고, 실제 서비스 수준의 처리 능력을 갖췄는지 검증합니다. 이때 새 서비스가 만든 결과는 실제 사용자에게 보여 주지 않고 검증에만 씁니다. 사용자 경험과 성능에 주는 영향을 줄이기 위해, 이 과정은 사용자에게 응답을 돌려준 다음 처리하거나 메시지 큐를 써서 비동기로 처리할 수 있습니다.
 
 그다음에는 새 서비스가 충분한 양의 요청을 실제로 처리하게 해서, 여러 특성을 고려하며 검증합니다. 두 서비스 사이에는 분명 차이가 있을 테니, 이 단계에서 운영에 필요한 정보를 많이 얻을 수 있습니다. 이어서 새 서비스로 보내는 트래픽을 조금씩 늘려 가며 기존 서비스의 기능을 완전히 대체합니다. 모든 요청을 새 서비스가 문제없이 처리한다는 확신이 들면, 그때 기존 서비스의 기능을 안전하게 제거할 수 있습니다.
-
-이 과정에서 트래픽을 제어하고 사용자 요청을 모을 때는 API Gateway를 씁니다. [AWS API Gateway](https://aws.amazon.com/ko/api-gateway)와 [AWS Lambda](https://aws.amazon.com/ko/lambda/)의 조합, [NGINX Plus](https://nginxstore.com/store/products/nginx-plus/), [Uniflow](https://github.com/siyul-park/uniflow) 같은 서비스를 쓰거나, 직접 만들어 쓸 수도 있습니다.
 
 ## 참고 자료
 
