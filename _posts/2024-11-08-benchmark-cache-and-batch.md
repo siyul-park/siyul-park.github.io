@@ -347,7 +347,7 @@ class QueryFetcher<T : Any>(
 }
 ```
 
-`QueryAggregator`는 모인 쿼리를 하나로 묶어 배치로 처리하고, 그 결과를 저장해 둡니다. 저장한 결과는 각 쿼리에 맞게 나눠 주어 일관성을 유지합니다.
+`QueryAggregator`는 모인 쿼리를 하나로 묶어 배치로 처리하고, 그 결과를 저장해 둡니다. 저장한 결과는 각 쿼리에 맞게 나눠 주어 일관성을 유지합니다. 조건이 없는 쿼리는 전체 데이터를 대상으로 하므로 다른 쿼리와 묶지 않고 따로 실행합니다.
 
 ```kotlin
 class QueryAggregator<T : Any>(/* ... */) {
@@ -362,7 +362,9 @@ class QueryAggregator<T : Any>(/* ... */) {
             mutex.withLock {
                 pop(query)?.onEach { emit(it) } ?: run {
                     val merged = mutableSetOf<SelectQuery>().also {
-                        it.addAll(free())
+                        if (query.where != null) {
+                            it.addAll(free().filter { other -> other.where != null })
+                        }
                         it.add(query)
                     }
 
@@ -374,7 +376,10 @@ class QueryAggregator<T : Any>(/* ... */) {
                         }
                     }
 
-                    val result = repository.findAll(merge(merged.mapNotNull { it.where }.toSet()), limit = limit).toList()
+                    val criteria = merged.mapNotNull { it.where }.toSet()
+                    val where = if (criteria.isEmpty()) null else merge(criteria)
+
+                    val result = repository.findAll(where, limit = limit).toList()
                     val distributed = distribute(merged, result)
 
                     distributed.forEach { (key, value) ->
@@ -445,7 +450,7 @@ class QueryAggregator<T : Any>(/* ... */) {
         val result = mutableMapOf<SelectQuery, MutableList<T>>()
 
         criteria.forEach { q ->
-            val filter = q.where?.let { parser.parse(it) } ?: { false }
+            val filter = q.where?.let { parser.parse(it) } ?: { true }
             values.forEach { value ->
                 if (filter(value)) {
                     result.getOrPut(q) { mutableListOf() }.add(value)
